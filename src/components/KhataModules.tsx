@@ -12,6 +12,7 @@ import {
   ArrowUpRight,
   ArrowDownLeft,
   Send,
+  Smartphone,
 } from 'lucide-react';
 import {
   CashbookEntry,
@@ -26,6 +27,7 @@ import {
 } from '../types';
 import { formatINR } from '../utils/billing';
 import { buildLedgerCsv, getDueStatus } from '../utils/businessTools';
+import { getKhataSmsUrl } from '../utils/khata';
 
 interface KhataModulesProps {
   customers: Customer[];
@@ -346,11 +348,23 @@ export const KhataModules: React.FC<KhataModulesProps> = ({
                     <button
                       type="button"
                       onClick={() => openWhatsAppWithText(c.phone, formatTemplateMsg(c))}
-                      className="p-1.5 rounded-lg bg-emerald-600/25 hover:bg-emerald-600/40 text-emerald-300 border border-emerald-500/30"
-                      title="Send Reminder"
+                      className="p-1.5 rounded-lg bg-emerald-600/25 hover:bg-emerald-600/40 text-emerald-300 border border-emerald-500/30 transition active:scale-95"
+                      title={isHi ? 'व्हाट्सएप रिमाइंडर' : 'Send WhatsApp Reminder'}
                       aria-label={`Send due reminder to ${c.name}`}
                     >
                       <Send width={16} height={16} className="w-3.5 h-3.5" />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const url = getKhataSmsUrl(c.phone, c.name, c.runningBalance, shop, lang);
+                        window.location.href = url;
+                      }}
+                      className="p-1.5 rounded-lg bg-cyan-600/25 hover:bg-cyan-600/40 text-cyan-300 border border-cyan-500/30 transition active:scale-95"
+                      title={isHi ? 'SMS रिमाइंडर भेजें' : 'Send SMS Reminder'}
+                      aria-label={`Send due SMS reminder to ${c.name}`}
+                    >
+                      <Smartphone width={16} height={16} className="w-3.5 h-3.5" />
                     </button>
                   </div>
                 </div>

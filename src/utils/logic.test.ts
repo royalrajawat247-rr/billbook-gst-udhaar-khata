@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { calculateBillSummary, calculateItemAmount, generateInvoiceNumber, buildUPIPayUrl, buildWhatsAppBillMessage, getWhatsAppShareUrl } from './billing';
-import { calculateCustomerBalance, calculateKhataSummary, buildKhataReminderMessage } from './khata';
+import { calculateCustomerBalance, calculateKhataSummary, buildKhataReminderMessage, buildKhataSmsReminderMessage, getKhataSmsUrl } from './khata';
 import { parseVoiceTranscript } from './voiceParser';
 import { computeAnalytics } from './analytics';
 import {
@@ -137,6 +137,26 @@ test('Khata: formats WhatsApp reminder polite text in Hindi & English', () => {
   const reminderEn = buildKhataReminderMessage('Ravi', 700, shop, 'en');
   assert.ok(reminderEn.includes('Dear Ravi'));
   assert.ok(reminderEn.includes('reminder'));
+});
+
+test('Khata: formats pre-formatted SMS payment reminder and sms: URI in Hindi & English', () => {
+  const shop = { shopName: 'RR Mart', ownerName: 'Raj', phone: '9876543210', address: 'Jaipur', gstin: '', upiId: 'rrmart@upi' };
+  const smsHi = buildKhataSmsReminderMessage('Ravi', 850, shop, 'hi');
+  assert.ok(smsHi.includes('नमस्ते Ravi'));
+  assert.ok(smsHi.includes('RR Mart'));
+  assert.ok(smsHi.includes('Pending Udhaar'));
+  assert.ok(smsHi.includes('rrmart@upi'));
+
+  const smsEn = buildKhataSmsReminderMessage('Ravi', 850, shop, 'en');
+  assert.ok(smsEn.includes('Dear Ravi'));
+  assert.ok(smsEn.includes('polite payment reminder'));
+  assert.ok(smsEn.includes('rrmart@upi'));
+
+  const smsUrl = getKhataSmsUrl('9876543210', 'Ravi', 850, shop, 'en');
+  assert.match(smsUrl, /^sms:\+919876543210\?body=/);
+
+  const settledSms = buildKhataSmsReminderMessage('Ravi', 0, shop, 'en');
+  assert.ok(settledSms.includes('all settled'));
 });
 
 test('Voice Parser: parses Hinglish udhaar, payment received, cash bill, and UPI bill to customer', () => {

@@ -12,6 +12,8 @@ import {
   Calendar,
   Camera,
   X,
+  Smartphone,
+  Check,
 } from 'lucide-react';
 import { compressImageFileToDataUrl, getCustomerInitials, isValidPhotoDataUrl } from '../utils/photoUtils';
 import {
@@ -25,7 +27,13 @@ import {
   SupplierTransaction,
   SupplierTransactionType,
 } from '../types';
-import { buildKhataReminderMessage, calculateKhataSummary } from '../utils/khata';
+import {
+  buildKhataReminderMessage,
+  buildKhataSmsReminderMessage,
+  calculateKhataSummary,
+  copyKhataSmsReminderToClipboard,
+  getKhataSmsUrl,
+} from '../utils/khata';
 import { formatINR } from '../utils/billing';
 import { AnimatedCounter } from './AnimatedCounter';
 import { KhataModules } from './KhataModules';
@@ -191,6 +199,16 @@ export const KhataTab: React.FC<KhataTabProps> = ({
       ? `https://api.whatsapp.com/send?phone=${phoneParam}&text=${encodeURIComponent(message)}`
       : `https://api.whatsapp.com/send?text=${encodeURIComponent(message)}`;
     window.open(url, '_blank');
+  };
+
+  const [smsSentId, setSmsSentId] = useState<string | null>(null);
+
+  const handleSendSmsReminder = async (customer: Customer) => {
+    await copyKhataSmsReminderToClipboard(customer.name, customer.runningBalance, shop, lang);
+    setSmsSentId(customer.id);
+    setTimeout(() => setSmsSentId(null), 2000);
+    const smsUrl = getKhataSmsUrl(customer.phone, customer.name, customer.runningBalance, shop, lang);
+    window.location.href = smsUrl;
   };
 
   return (
@@ -393,10 +411,25 @@ export const KhataTab: React.FC<KhataTabProps> = ({
           <div className="mt-4 flex flex-wrap gap-2">
             <button
               onClick={() => handleSendReminder(selectedCustomer)}
-              className="flex-1 py-2 px-3 rounded-xl bg-emerald-600/90 hover:bg-emerald-500 text-white font-bold text-xs flex items-center justify-center gap-1.5 shadow-md shadow-emerald-600/20 transition active:scale-95"
+              className="flex-1 py-2 px-3 rounded-xl bg-emerald-600/90 hover:bg-emerald-500 text-white font-bold text-xs flex items-center justify-center gap-1.5 shadow-md shadow-emerald-600/20 transition active:scale-95 whitespace-nowrap"
             >
               <MessageSquare width={16} height={16} className="w-3.5 h-3.5" />
-              {isHi ? 'व्हाट्सएप तगादा / रिमाइंडर' : 'Send WhatsApp Reminder'}
+              <span>{isHi ? 'व्हाट्सएप तगादा' : 'WhatsApp Reminder'}</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => handleSendSmsReminder(selectedCustomer)}
+              className="flex-1 py-2 px-3 rounded-xl bg-cyan-600/90 hover:bg-cyan-500 text-white font-bold text-xs flex items-center justify-center gap-1.5 shadow-md shadow-cyan-600/20 transition active:scale-95 whitespace-nowrap"
+              title={isHi ? 'SMS तगादा / रिमाइंडर भेजें' : 'Send 1-Tap SMS Reminder'}
+              aria-label={`SMS reminder for ${selectedCustomer.name}`}
+            >
+              {smsSentId === selectedCustomer.id ? (
+                <Check width={16} height={16} className="w-3.5 h-3.5 text-cyan-200" />
+              ) : (
+                <Smartphone width={16} height={16} className="w-3.5 h-3.5" />
+              )}
+              <span>{isHi ? 'SMS तगादा' : 'SMS Reminder'}</span>
             </button>
           </div>
 
@@ -641,6 +674,22 @@ export const KhataTab: React.FC<KhataTabProps> = ({
                   >
                     <MessageSquare width={16} height={16} className="w-3.5 h-3.5" />
                     <span className="hidden xs:inline">{isHi ? 'तगादा' : 'Remind'}</span>
+                  </button>
+
+                  {/* One-Tap SMS Reminder Button Next to Balance */}
+                  <button
+                    type="button"
+                    onClick={() => handleSendSmsReminder(cust)}
+                    className="px-2 py-1.5 rounded-lg bg-cyan-600/20 hover:bg-cyan-600/40 text-cyan-300 border border-cyan-500/35 text-[10px] font-bold flex items-center gap-1 flex-shrink-0 transition active:scale-95"
+                    title={isHi ? 'SMS उधार रिमाइंडर भेजें' : 'Send 1-Tap SMS Reminder'}
+                    aria-label={`SMS reminder for ${cust.name}`}
+                  >
+                    {smsSentId === cust.id ? (
+                      <Check width={16} height={16} className="w-3.5 h-3.5 text-cyan-200" />
+                    ) : (
+                      <Smartphone width={16} height={16} className="w-3.5 h-3.5" />
+                    )}
+                    <span className="hidden xs:inline">SMS</span>
                   </button>
                 </div>
               ))

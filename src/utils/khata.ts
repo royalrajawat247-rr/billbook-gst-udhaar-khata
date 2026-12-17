@@ -74,3 +74,82 @@ export function buildKhataReminderMessage(
     return msg;
   }
 }
+
+/**
+ * Builds clean, concise SMS reminder message suitable for cellular phone messaging
+ */
+export function buildKhataSmsReminderMessage(
+  customerName: string,
+  balance: number,
+  shop: ShopProfile,
+  lang: Language = 'en'
+): string {
+  const isHi = lang === 'hi';
+  const shopName = shop.shopName ? shop.shopName.replace(/\*/g, '') : 'BillBook Store';
+  const absBalance = formatINR(Math.abs(balance));
+
+  if (balance <= 0) {
+    return isHi
+      ? `नमस्ते ${customerName} जी, ${shopName} पर आपका कोई बकाया नहीं है। खाता बराबर है। धन्यवाद!`
+      : `Dear ${customerName}, your account with ${shopName} is all settled. Thank you!`;
+  }
+
+  const upiLink = shop.upiId
+    ? buildUPIPayUrl(shop.upiId, shop.shopName || 'Shop', balance, 'Udhaar Settlement')
+    : '';
+
+  if (isHi) {
+    let msg = `नमस्ते ${customerName} जी, ${shopName} से सूचना: आपकी कुल बकाया राशि (Pending Udhaar) ${absBalance} है।`;
+    if (shop.upiId) {
+      msg += ` UPI ID: ${shop.upiId} (पेमेंट लिंक: ${upiLink})`;
+    }
+    msg += ` कृपया जल्द भुगतान करें। धन्यवाद!`;
+    return msg;
+  } else {
+    let msg = `Dear ${customerName}, polite payment reminder from ${shopName}: Your pending balance is ${absBalance}.`;
+    if (shop.upiId) {
+      msg += ` Pay via UPI: ${shop.upiId} (Link: ${upiLink})`;
+    }
+    msg += ` Kindly clear at your earliest convenience. Thank you!`;
+    return msg;
+  }
+}
+
+/**
+ * Generates an sms: URI scheme with recipient and pre-filled collection message
+ */
+export function getKhataSmsUrl(
+  phone: string,
+  customerName: string,
+  balance: number,
+  shop: ShopProfile,
+  lang: Language = 'en'
+): string {
+  const message = buildKhataSmsReminderMessage(customerName, balance, shop, lang);
+  const cleanPhone = (phone || '').replace(/\D/g, '');
+  const recipient = cleanPhone.length === 10 ? `+91${cleanPhone}` : cleanPhone;
+  const encodedBody = encodeURIComponent(message);
+  return recipient ? `sms:${recipient}?body=${encodedBody}` : `sms:?body=${encodedBody}`;
+}
+
+/**
+ * Copies the pre-formatted SMS reminder text to clipboard
+ */
+export async function copyKhataSmsReminderToClipboard(
+  customerName: string,
+  balance: number,
+  shop: ShopProfile,
+  lang: Language = 'en'
+): Promise<boolean> {
+  const message = buildKhataSmsReminderMessage(customerName, balance, shop, lang);
+  if (navigator?.clipboard?.writeText) {
+    try {
+      await navigator.clipboard.writeText(message);
+      return true;
+    } catch {
+      return false;
+    }
+  }
+  return false;
+}
+
