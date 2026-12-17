@@ -4,7 +4,6 @@ import {
   Printer,
   Split,
   Users,
-  PieChart,
   MessageSquare,
   Download,
   Copy,
@@ -14,7 +13,6 @@ import {
 } from 'lucide-react';
 import {
   Bill,
-  ExpenseCategory,
   ExpenseEntry,
   Language,
   ShopProfile,
@@ -26,6 +24,8 @@ import {
   calculateSplitPayment,
   renderThermalReceiptToDataUrl,
 } from '../utils/businessTools';
+import { ExpenseKharchaCard } from './ExpenseKharchaCard';
+import { UpiQrImage } from './UpiQrImage';
 
 interface ToolsUtilitiesPart2Props {
   bills: Bill[];
@@ -72,8 +72,8 @@ export const ToolsUtilitiesPart2: React.FC<ToolsUtilitiesPart2Props> = ({
     parseFloat(percentOff) || 0
   );
 
-  // 8. Thermal 58mm / 80mm Receipt Previewer
-  const [thermalWidth, setThermalWidth] = useState<58 | 80>(58);
+  // 8. Thermal 58mm / 80mm & A4 Invoice Previewer
+  const [printLayout, setPrintLayout] = useState<'58mm' | '80mm' | 'a4'>('58mm');
   const previewBill: Bill = bills[0] || {
     id: 'preview',
     invoiceNumber: generateInvoiceNumber(0, shop.invoicePrefix),
@@ -81,7 +81,7 @@ export const ToolsUtilitiesPart2: React.FC<ToolsUtilitiesPart2Props> = ({
     customerName: 'Sample Customer',
     customerPhone: '',
     items: [
-      { id: '1', name: 'Sample Item', qty: 2, rate: 120, discountPercent: 0, amount: 240 },
+      { id: '1', name: 'Sample Item', unit: 'pcs', qty: 2, rate: 120, discountPercent: 0, amount: 240 },
     ],
     subtotal: 240,
     discountTotal: 0,
@@ -96,11 +96,12 @@ export const ToolsUtilitiesPart2: React.FC<ToolsUtilitiesPart2Props> = ({
   };
 
   const handleDownloadThermalPNG = () => {
-    const dataUrl = renderThermalReceiptToDataUrl(previewBill, shop, thermalWidth);
+    const widthMm: 58 | 80 = printLayout === '80mm' ? 80 : 58;
+    const dataUrl = renderThermalReceiptToDataUrl(previewBill, shop, widthMm);
     if (!dataUrl) return;
     const a = document.createElement('a');
     a.href = dataUrl;
-    a.download = `${previewBill.invoiceNumber}_${thermalWidth}mm.png`;
+    a.download = `${previewBill.invoiceNumber}_${widthMm}mm.png`;
     a.click();
   };
 
@@ -129,28 +130,6 @@ export const ToolsUtilitiesPart2: React.FC<ToolsUtilitiesPart2Props> = ({
     onAddStaff(staffName.trim(), staffRole.trim() || 'Staff', parseFloat(staffWage) || 0);
     setStaffName('');
   };
-
-  // 11. Expense Category Tracker
-  const [expCategory, setExpCategory] = useState<ExpenseCategory>('Rent');
-  const [expAmount, setExpAmount] = useState('');
-  const [expNote, setExpNote] = useState('');
-
-  const handleCreateExpense = (e: React.FormEvent) => {
-    e.preventDefault();
-    const amt = parseFloat(expAmount);
-    if (!amt || amt <= 0) return;
-    onAddExpense({
-      category: expCategory,
-      amount: amt,
-      note: expNote.trim() || expCategory,
-      date: today,
-    });
-    setExpAmount('');
-    setExpNote('');
-  };
-
-  const categories: ExpenseCategory[] = ['Rent', 'Electricity', 'Stock', 'Fuel', 'Misc'];
-  const totalExpenses = expenses.reduce((s, e) => s + e.amount, 0);
 
   // 12. Payment Message & Polite Follow-Up Templates
   const [copiedIdx, setCopiedIdx] = useState<number | null>(null);
@@ -257,108 +236,255 @@ export const ToolsUtilitiesPart2: React.FC<ToolsUtilitiesPart2Props> = ({
         </div>
       </section>
 
-      {/* 8. THERMAL 58MM / 80MM RECEIPT PREVIEWER */}
-      <section className="glass-panel border border-cyan-500/30 rounded-2xl p-3 shadow-xl text-zinc-100 space-y-2">
-        <div className="flex items-center justify-between pb-2 border-b border-zinc-800">
+      {/* 8. THERMAL 58MM / 80MM / A4 RECEIPT PREVIEWER */}
+      <section className="glass-panel specular-card border border-cyan-500/30 rounded-2xl p-3 shadow-xl text-zinc-100 space-y-2">
+        <div className="no-print flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-zinc-800">
           <div className="flex items-center gap-2">
             <Printer width={16} height={16} className="w-4 h-4 text-cyan-400" />
             <h3 className="text-xs sm:text-sm font-bold text-white">
-              {isHi ? '8. थर्मल 58mm / 80mm रसीद प्रीव्यूअर' : '8. Thermal 58mm / 80mm Receipt Previewer'}
+              {isHi ? '8. थर्मल 58mm / 80mm व A4 रसीद प्रीव्यूअर' : '8. Thermal 58mm / 80mm & A4 Invoice Previewer'}
             </h3>
           </div>
           <div className="flex bg-zinc-900 rounded-lg p-0.5 border border-zinc-800 text-[10px]">
             <button
               type="button"
-              onClick={() => setThermalWidth(58)}
-              className={`px-2 py-0.5 rounded font-semibold ${
-                thermalWidth === 58 ? 'bg-cyan-600 text-white' : 'text-zinc-400'
+              onClick={() => setPrintLayout('58mm')}
+              className={`px-2 py-0.5 rounded font-semibold transition ${
+                printLayout === '58mm' ? 'bg-cyan-600 text-white' : 'text-zinc-400 hover:text-zinc-200'
               }`}
             >
               58mm
             </button>
             <button
               type="button"
-              onClick={() => setThermalWidth(80)}
-              className={`px-2 py-0.5 rounded font-semibold ${
-                thermalWidth === 80 ? 'bg-cyan-600 text-white' : 'text-zinc-400'
+              onClick={() => setPrintLayout('80mm')}
+              className={`px-2 py-0.5 rounded font-semibold transition ${
+                printLayout === '80mm' ? 'bg-cyan-600 text-white' : 'text-zinc-400 hover:text-zinc-200'
               }`}
             >
-              80mm
+              80mm / 3-Inch
+            </button>
+            <button
+              type="button"
+              onClick={() => setPrintLayout('a4')}
+              className={`px-2 py-0.5 rounded font-semibold transition ${
+                printLayout === 'a4' ? 'bg-cyan-600 text-white' : 'text-zinc-400 hover:text-zinc-200'
+              }`}
+            >
+              A4 Invoice
             </button>
           </div>
         </div>
 
         <div className="flex justify-center py-1">
-          <div
-            className={`bg-white text-black font-mono text-[11px] p-3 rounded-lg border border-zinc-400 thermal-paper-3d ${
-              thermalWidth === 58 ? 'w-[220px]' : 'w-[290px]'
-            }`}
-          >
-            <div className="text-center border-b border-dashed border-zinc-400 pb-1.5">
-              <strong className="uppercase block">{shop.shopName || 'BILLBOOK STORE'}</strong>
-              <span className="text-[9px] text-zinc-600">
-                {previewBill.invoiceNumber} • {previewBill.date}
-              </span>
+          {printLayout !== 'a4' ? (
+            <div
+              className={`printable-area ${
+                printLayout === '58mm'
+                  ? 'print-mode-thermal-58 w-[224px]'
+                  : 'print-mode-thermal-80 w-[300px]'
+              } bg-white text-black font-mono tabular-nums text-[11px] p-3 rounded-lg border border-zinc-400 thermal-paper-3d`}
+            >
+              <div className="text-center border-b border-dashed border-zinc-400 pb-1.5 space-y-0.5">
+                <strong className="uppercase block text-xs">{shop.shopName || 'BILLBOOK STORE'}</strong>
+                {shop.ownerName && <span className="text-[9px] text-zinc-600 block">Prop: {shop.ownerName}</span>}
+                {shop.address && <span className="text-[9px] text-zinc-600 block">{shop.address}</span>}
+                {shop.phone && <span className="text-[9px] text-zinc-600 block">Tel: {shop.phone}</span>}
+                {shop.gstin && <span className="text-[9px] font-bold block">GSTIN: {shop.gstin}</span>}
+                <span className="text-[9px] text-zinc-600 block pt-0.5">
+                  {previewBill.invoiceNumber} • {previewBill.date}
+                </span>
+              </div>
+              <div className="py-1.5 border-b border-dashed border-zinc-400 space-y-0.5">
+                {previewBill.items.map((it, idx) => (
+                  <div key={idx} className="flex justify-between">
+                    <span className="truncate pr-2">
+                      {it.name} x{it.qty}
+                      {it.unit ? ` ${it.unit}` : ''}
+                    </span>
+                    <span className="tabular-nums">₹{it.amount.toFixed(2)}</span>
+                  </div>
+                ))}
+              </div>
+              <div className="py-1.5 border-b border-dashed border-zinc-400 space-y-0.5 text-[10px]">
+                <div className="flex justify-between">
+                  <span>Subtotal:</span>
+                  <span className="tabular-nums">{formatINR(previewBill.subtotal)}</span>
+                </div>
+                {previewBill.discountTotal > 0 && (
+                  <div className="flex justify-between text-zinc-700">
+                    <span>Discount:</span>
+                    <span className="tabular-nums">-{formatINR(previewBill.discountTotal)}</span>
+                  </div>
+                )}
+                {previewBill.taxType === 'GST' && (
+                  <div className="flex justify-between">
+                    <span>CGST + SGST ({previewBill.taxRate}%):</span>
+                    <span className="tabular-nums">{formatINR(previewBill.cgst + previewBill.sgst)}</span>
+                  </div>
+                )}
+                {previewBill.taxType === 'IGST' && (
+                  <div className="flex justify-between">
+                    <span>IGST ({previewBill.taxRate}%):</span>
+                    <span className="tabular-nums">{formatINR(previewBill.igst)}</span>
+                  </div>
+                )}
+              </div>
+              <div className="pt-1.5 flex justify-between font-bold text-xs border-b border-dashed border-zinc-400 pb-1.5">
+                <span>TOTAL:</span>
+                <span className="tabular-nums">{formatINR(previewBill.totalAmount)}</span>
+              </div>
+
+              <div className="pt-1.5 text-center space-y-1 text-[9px] text-zinc-700">
+                {shop.upiId && (
+                  <div className="flex flex-col items-center gap-0.5">
+                    <UpiQrImage
+                      upiId={shop.upiId}
+                      shopName={shop.shopName}
+                      amount={previewBill.totalAmount}
+                      invoiceNo={previewBill.invoiceNumber}
+                      size={printLayout === '58mm' ? 62 : 74}
+                    />
+                    <span>UPI: {shop.upiId}</span>
+                  </div>
+                )}
+                {shop.termsAndConditions && (
+                  <p className="text-[8px] text-zinc-600 whitespace-pre-line">{shop.termsAndConditions}</p>
+                )}
+                <p className="pt-1 font-semibold">Auth. Signatory: _______________</p>
+              </div>
             </div>
-            <div className="py-1.5 border-b border-dashed border-zinc-400 space-y-0.5">
-              {previewBill.items.map((it, idx) => (
-                <div key={idx} className="flex justify-between">
-                  <span className="truncate pr-2">
-                    {it.name} x{it.qty}
+          ) : (
+            <div className="printable-area print-mode-a4 w-full bg-white text-black p-4 rounded-xl border border-zinc-300 text-xs tabular-nums space-y-3">
+              <div className="flex justify-between items-start border-b-2 border-zinc-900 pb-2.5 gap-2">
+                <div>
+                  <h4 className="text-base font-black uppercase text-zinc-900">
+                    {shop.shopName || 'BILLBOOK STORE'}
+                  </h4>
+                  {shop.ownerName && <p className="text-[11px] text-zinc-700">Prop: {shop.ownerName}</p>}
+                  {shop.address && <p className="text-[11px] text-zinc-600">{shop.address}</p>}
+                  {shop.phone && <p className="text-[11px] text-zinc-600">Tel: {shop.phone}</p>}
+                  {shop.gstin && <p className="font-mono font-bold text-[11px]">GSTIN: {shop.gstin}</p>}
+                </div>
+                <div className="text-right">
+                  <span className="px-2 py-0.5 rounded bg-zinc-900 text-white font-bold text-[10px] uppercase">
+                    TAX INVOICE
                   </span>
-                  <span>₹{it.amount}</span>
+                  <p className="font-mono font-bold mt-1">#{previewBill.invoiceNumber}</p>
+                  <p className="text-[11px] text-zinc-600">Date: {previewBill.date}</p>
                 </div>
-              ))}
-            </div>
-            <div className="py-1.5 border-b border-dashed border-zinc-400 space-y-0.5 text-[10px]">
-              <div className="flex justify-between">
-                <span>Subtotal:</span>
-                <span>{formatINR(previewBill.subtotal)}</span>
               </div>
-              {previewBill.discountTotal > 0 && (
-                <div className="flex justify-between text-zinc-700">
-                  <span>Discount:</span>
-                  <span>-{formatINR(previewBill.discountTotal)}</span>
+
+              <div className="flex justify-between text-[11px] border-b border-zinc-200 pb-2">
+                <div>
+                  <span className="text-[9px] uppercase font-bold text-zinc-500 block">Billed To</span>
+                  <strong className="text-zinc-900">{previewBill.customerName || 'Cash Customer'}</strong>
                 </div>
-              )}
-              <div className="flex justify-between">
-                <span>
-                  {previewBill.taxType === 'IGST'
-                    ? `IGST (${previewBill.taxRate}%):`
-                    : `GST (${previewBill.taxType === 'NONE' ? 0 : previewBill.taxRate}%):`}
-                </span>
-                <span>
-                  {formatINR(
-                    previewBill.taxType === 'IGST'
-                      ? previewBill.igst
-                      : previewBill.cgst + previewBill.sgst
+                <div className="text-right">
+                  <span className="text-[9px] uppercase font-bold text-zinc-500 block">Payment</span>
+                  <strong>{previewBill.paymentStatus}</strong>
+                </div>
+              </div>
+
+              <table className="w-full border-collapse text-[11px]">
+                <thead>
+                  <tr className="bg-zinc-100 border-b border-zinc-300 text-zinc-800">
+                    <th className="py-1 px-1.5 text-left">#</th>
+                    <th className="py-1 px-1.5 text-left">Item</th>
+                    <th className="py-1 px-1.5 text-right">Qty</th>
+                    <th className="py-1 px-1.5 text-right">Rate</th>
+                    <th className="py-1 px-1.5 text-right">Amt</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-zinc-200">
+                  {previewBill.items.map((it, idx) => (
+                    <tr key={idx}>
+                      <td className="py-1 px-1.5">{idx + 1}</td>
+                      <td className="py-1 px-1.5 font-medium">{it.name}</td>
+                      <td className="py-1 px-1.5 text-right">
+                        {it.qty} {it.unit || ''}
+                      </td>
+                      <td className="py-1 px-1.5 text-right">₹{it.rate.toFixed(2)}</td>
+                      <td className="py-1 px-1.5 text-right font-semibold">₹{it.amount.toFixed(2)}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+
+              <div className="flex justify-between items-start gap-3 border-t-2 border-zinc-900 pt-2">
+                <div className="flex items-start gap-2.5 max-w-[60%]">
+                  {shop.upiId && (
+                    <div className="text-center flex-shrink-0">
+                      <UpiQrImage
+                        upiId={shop.upiId}
+                        shopName={shop.shopName}
+                        amount={previewBill.totalAmount}
+                        invoiceNo={previewBill.invoiceNumber}
+                        size={68}
+                      />
+                      <span className="text-[8px] font-mono text-zinc-600 block mt-0.5">Scan UPI</span>
+                    </div>
                   )}
-                </span>
+                  <div className="text-[10px] text-zinc-600">
+                    <p className="font-bold text-zinc-800">Terms &amp; Conditions:</p>
+                    <p className="whitespace-pre-line">
+                      {shop.termsAndConditions ||
+                        '1. Goods once sold will not be returned.\n2. Subject to local jurisdiction.'}
+                    </p>
+                  </div>
+                </div>
+                <div className="w-44 space-y-0.5 text-[11px] text-right">
+                  <div className="flex justify-between">
+                    <span>Subtotal:</span>
+                    <span>{formatINR(previewBill.subtotal)}</span>
+                  </div>
+                  {previewBill.taxType === 'GST' && (
+                    <div className="flex justify-between">
+                      <span>CGST + SGST ({previewBill.taxRate}%):</span>
+                      <span>{formatINR(previewBill.cgst + previewBill.sgst)}</span>
+                    </div>
+                  )}
+                  {previewBill.taxType === 'IGST' && (
+                    <div className="flex justify-between">
+                      <span>IGST ({previewBill.taxRate}%):</span>
+                      <span>{formatINR(previewBill.igst)}</span>
+                    </div>
+                  )}
+                  <div className="flex justify-between font-black text-sm border-t border-zinc-300 pt-1">
+                    <span>TOTAL:</span>
+                    <span>{formatINR(previewBill.totalAmount)}</span>
+                  </div>
+                </div>
+              </div>
+
+              <div className="flex justify-between items-end pt-3 border-t border-zinc-200 text-[10px]">
+                <span className="text-zinc-500">E. &amp; O.E.</span>
+                <div className="text-right">
+                  <div className="h-5" />
+                  <p className="font-bold text-zinc-800">For {shop.shopName || 'Store'}</p>
+                  <p className="text-[9px] text-zinc-500">Authorized Signatory</p>
+                </div>
               </div>
             </div>
-            <div className="pt-1.5 flex justify-between font-bold">
-              <span>TOTAL:</span>
-              <span>{formatINR(previewBill.totalAmount)}</span>
-            </div>
-          </div>
+          )}
         </div>
 
-        <div className="grid grid-cols-2 gap-2">
+        <div className="no-print grid grid-cols-2 gap-2">
           <button
             type="button"
             onClick={handleDownloadThermalPNG}
-            className="py-1.5 rounded-xl bg-purple-600 hover:bg-purple-500 text-white font-bold text-xs flex items-center justify-center gap-1"
+            className="py-1.5 rounded-xl bg-purple-600 hover:bg-purple-500 text-white font-bold text-xs flex items-center justify-center gap-1 border-b-2 border-purple-800 active:scale-95 transition"
           >
             <Download width={16} height={16} className="w-3.5 h-3.5" />
-            PNG ({thermalWidth}mm)
+            PNG ({printLayout === '80mm' ? '80mm' : '58mm'})
           </button>
           <button
             type="button"
             onClick={() => window.print()}
-            className="py-1.5 rounded-xl bg-cyan-600 hover:bg-cyan-500 text-white font-bold text-xs flex items-center justify-center gap-1"
+            className="py-1.5 rounded-xl bg-cyan-600 hover:bg-cyan-500 text-white font-bold text-xs flex items-center justify-center gap-1 border-b-2 border-cyan-800 active:scale-95 transition"
           >
             <Printer width={16} height={16} className="w-3.5 h-3.5" />
-            Print
+            {printLayout === 'a4' ? (isHi ? 'A4 प्रिंट / PDF' : 'Print A4 / PDF') : isHi ? 'प्रिंट' : 'Print'}
           </button>
         </div>
       </section>
@@ -557,98 +683,15 @@ export const ToolsUtilitiesPart2: React.FC<ToolsUtilitiesPart2Props> = ({
         </div>
       </section>
 
-      {/* 11. EXPENSE CATEGORY TRACKER */}
-      <section className="glass-panel border border-amber-500/30 rounded-2xl p-3 shadow-xl text-zinc-100 space-y-2">
-        <div className="flex items-center justify-between pb-2 border-b border-zinc-800">
-          <div className="flex items-center gap-2">
-            <PieChart width={16} height={16} className="w-4 h-4 text-amber-400" />
-            <h3 className="text-xs sm:text-sm font-bold text-white">
-              {isHi ? '11. दुकान खर्च श्रेणी ट्रैकर' : '11. Expense Category Tracker'}
-            </h3>
-          </div>
-          <span className="text-xs font-black font-mono text-amber-400">
-            {formatINR(totalExpenses)}
-          </span>
-        </div>
-
-        <form onSubmit={handleCreateExpense} className="grid grid-cols-3 gap-1.5">
-          <select
-            value={expCategory}
-            onChange={(e) => setExpCategory(e.target.value as ExpenseCategory)}
-            aria-label="Expense category"
-            className="h-9 px-2 rounded-lg bg-zinc-900 border border-zinc-700 text-xs text-white"
-          >
-            {categories.map((c) => (
-              <option key={c} value={c}>
-                {c}
-              </option>
-            ))}
-          </select>
-          <input
-            type="number"
-            min="0"
-            value={expAmount}
-            onChange={(e) => setExpAmount(e.target.value)}
-            placeholder="₹ Amount"
-            className="h-9 px-2 rounded-lg bg-zinc-900 border border-zinc-700 text-xs text-white font-mono"
-          />
-          <button
-            type="submit"
-            className="h-9 rounded-lg bg-amber-600 hover:bg-amber-500 text-white font-bold text-xs"
-          >
-            + Log
-          </button>
-        </form>
-
-        {/* Category breakdown bars */}
-        <div className="space-y-1.5">
-          {categories.map((cat) => {
-            const catTotal = expenses
-              .filter((e) => e.category === cat)
-              .reduce((s, e) => s + e.amount, 0);
-            const pct = totalExpenses > 0 ? Math.round((catTotal / totalExpenses) * 100) : 0;
-            return (
-              <div key={cat} className="text-[11px]">
-                <div className="flex justify-between text-zinc-300 mb-0.5">
-                  <span>{cat}</span>
-                  <span className="font-mono">
-                    {formatINR(catTotal)} ({pct}%)
-                  </span>
-                </div>
-                <div className="h-1.5 rounded-full bg-zinc-900 overflow-hidden">
-                  <div
-                    className="h-full bg-gradient-to-r from-amber-500 to-rose-500 rounded-full transition-all"
-                    style={{ width: `${pct}%` }}
-                  />
-                </div>
-              </div>
-            );
-          })}
-        </div>
-
-        {expenses.length > 0 && (
-          <div className="space-y-1 max-h-28 overflow-y-auto pt-1 border-t border-zinc-800">
-            {expenses.slice(0, 5).map((ex) => (
-              <div key={ex.id} className="flex items-center justify-between text-[11px] text-zinc-400">
-                <span>
-                  {ex.category} • {ex.date}
-                </span>
-                <div className="flex items-center gap-2">
-                  <span className="font-mono text-zinc-200">{formatINR(ex.amount)}</span>
-                  <button
-                    type="button"
-                    onClick={() => onDeleteExpense(ex.id)}
-                    className="text-zinc-500 hover:text-rose-400"
-                    aria-label="Delete expense"
-                  >
-                    <Trash2 width={16} height={16} className="w-3 h-3" />
-                  </button>
-                </div>
-              </div>
-            ))}
-          </div>
-        )}
-      </section>
+      {/* 11. KHARCHA / EXPENSE CATEGORY TRACKER + NET PROFIT */}
+      <ExpenseKharchaCard
+        bills={bills}
+        expenses={expenses}
+        lang={lang}
+        onAddExpense={onAddExpense}
+        onDeleteExpense={onDeleteExpense}
+        titlePrefix="11."
+      />
 
       {/* 12. PAYMENT MESSAGE & POLITE FOLLOW-UP TEMPLATES */}
       <section className="glass-panel border border-cyan-500/30 rounded-2xl p-3 shadow-xl text-zinc-100 space-y-2">

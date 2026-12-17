@@ -10,11 +10,14 @@ export interface ShopProfile {
   gstin: string;
   upiId: string;
   invoicePrefix?: string;
+  termsAndConditions?: string;
+  overdueCreditThreshold?: number;
 }
 
 export interface BillItem {
   id: string;
   name: string;
+  unit?: string;
   qty: number;
   rate: number;
   discountPercent: number;
@@ -69,6 +72,9 @@ export interface Customer {
   name: string;
   phone: string;
   address?: string;
+  businessType?: string;
+  location?: string;
+  tags?: string[];
   photoDataUrl?: string; // Compressed base64 JPEG profile photo stored locally
   dueDate?: string; // YYYY-MM-DD promise/collection date
   runningBalance: number; // >0 means customer owes you (Udhaar given), <0 means advance from customer
@@ -120,7 +126,15 @@ export interface StaffMember {
   createdAt: number;
 }
 
-export type ExpenseCategory = 'Rent' | 'Electricity' | 'Stock' | 'Fuel' | 'Misc';
+export type ExpenseCategory =
+  | 'Rent'
+  | 'Electricity'
+  | 'Stock Purchase'
+  | 'Staff'
+  | 'Other'
+  | 'Stock'
+  | 'Fuel'
+  | 'Misc';
 
 export interface ExpenseEntry {
   id: string;

@@ -14,11 +14,17 @@ import {
   X,
   Smartphone,
   Check,
+  Tag,
+  MapPin,
+  Briefcase,
+  Edit3,
 } from 'lucide-react';
 import { compressImageFileToDataUrl, getCustomerInitials, isValidPhotoDataUrl } from '../utils/photoUtils';
 import {
+  Bill,
   CashbookEntry,
   Customer,
+  ExpenseEntry,
   KhataTransaction,
   KhataTransactionType,
   Language,
@@ -29,14 +35,21 @@ import {
 } from '../types';
 import {
   buildKhataReminderMessage,
-  buildKhataSmsReminderMessage,
   calculateKhataSummary,
   copyKhataSmsReminderToClipboard,
+  CUSTOMER_BUSINESS_TYPES,
+  evaluateCustomerCreditBadge,
+  extractCustomerFilterOptions,
+  filterKhataCustomers,
   getKhataSmsUrl,
+  parseCustomerTags,
+  PRESET_CUSTOMER_TAGS,
+  resolveOverdueCreditThreshold,
 } from '../utils/khata';
 import { formatINR } from '../utils/billing';
 import { AnimatedCounter } from './AnimatedCounter';
 import { KhataModules } from './KhataModules';
+import { ExpenseKharchaCard } from './ExpenseKharchaCard';
 
 interface KhataTabProps {
   customers: Customer[];
@@ -44,11 +57,23 @@ interface KhataTabProps {
   suppliers: Supplier[];
   supplierTxs: SupplierTransaction[];
   cashbook: CashbookEntry[];
+  bills: Bill[];
+  expenses: ExpenseEntry[];
   shop: ShopProfile;
   lang: Language;
-  onAddCustomer: (name: string, phone: string, address?: string, photoDataUrl?: string) => string;
+  onAddCustomer: (
+    name: string,
+    phone: string,
+    address?: string,
+    photoDataUrl?: string,
+    meta?: { businessType?: string; location?: string; tags?: string[] }
+  ) => string;
   onUpdateCustomerPhoto: (customerId: string, photoDataUrl?: string) => void;
   onUpdateCustomerDueDate: (customerId: string, dueDate: string) => void;
+  onUpdateCustomerMeta: (
+    customerId: string,
+    meta: { businessType?: string; location?: string; tags?: string[] }
+  ) => void;
   onAddTransaction: (
     customerId: string,
     type: KhataTransactionType,
@@ -68,6 +93,9 @@ interface KhataTabProps {
   onDeleteSupplier: (supplierId: string) => void;
   onAddCashbookEntry: (entry: Omit<CashbookEntry, 'id' | 'createdAt'>) => void;
   onDeleteCashbookEntry: (entryId: string) => void;
+  onAddExpense: (entry: Omit<ExpenseEntry, 'id' | 'createdAt'>) => void;
+  onDeleteExpense: (id: string) => void;
+  onBackupExported?: () => void;
 }
 
 export const KhataTab: React.FC<KhataTabProps> = ({
@@ -76,11 +104,14 @@ export const KhataTab: React.FC<KhataTabProps> = ({
   suppliers,
   supplierTxs,
   cashbook,
+  bills,
+  expenses,
   shop,
   lang,
   onAddCustomer,
   onUpdateCustomerPhoto,
   onUpdateCustomerDueDate,
+  onUpdateCustomerMeta,
   onAddTransaction,
   onDeleteCustomer,
   onDeleteTransaction,
@@ -89,11 +120,17 @@ export const KhataTab: React.FC<KhataTabProps> = ({
   onDeleteSupplier,
   onAddCashbookEntry,
   onDeleteCashbookEntry,
+  onAddExpense,
+  onDeleteExpense,
+  onBackupExported,
 }) => {
   const isHi = lang === 'hi';
 
   const [searchQuery, setSearchQuery] = useState('');
-  const [filterType, setFilterType] = useState<'ALL' | 'RECEIVABLE' | 'PAYABLE' | 'SETTLED'>('ALL');
+  const [filterType, setFilterType] = useState<'ALL' | 'RECEIVABLE' | 'OVERDUE' | 'PAYABLE' | 'SETTLED'>('ALL');
+  const [businessTypeFilter, setBusinessTypeFilter] = useState<string>('ALL');
+  const [locationFilter, setLocationFilter] = useState<string>('ALL');
+  const [tagFilter, setTagFilter] = useState<string>('ALL');
   const [selectedCustomerId, setSelectedCustomerId] = useState<string | null>(null);
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
 
@@ -102,10 +139,19 @@ export const KhataTab: React.FC<KhataTabProps> = ({
   const [newCustName, setNewCustName] = useState('');
   const [newCustPhone, setNewCustPhone] = useState('');
   const [newCustAddress, setNewCustAddress] = useState('');
+  const [newCustBusinessType, setNewCustBusinessType] = useState('');
+  const [newCustLocation, setNewCustLocation] = useState('');
+  const [newCustTagsRaw, setNewCustTagsRaw] = useState('');
   const [newCustPhoto, setNewCustPhoto] = useState<string | undefined>(undefined);
   const [photoError, setPhotoError] = useState<string | null>(null);
   const addPhotoInputRef = useRef<HTMLInputElement | null>(null);
   const detailPhotoInputRef = useRef<HTMLInputElement | null>(null);
+
+  // Edit Existing Customer Category / Tags State
+  const [isEditingMeta, setIsEditingMeta] = useState(false);
+  const [editBusinessType, setEditBusinessType] = useState('');
+  const [editLocation, setEditLocation] = useState('');
+  const [editTagsRaw, setEditTagsRaw] = useState('');
 
   // Add Transaction Modal
   const [txType, setTxType] = useState<KhataTransactionType>('YOU_GAVE');
@@ -115,6 +161,7 @@ export const KhataTab: React.FC<KhataTabProps> = ({
   const [txDate, setTxDate] = useState(new Date().toISOString().split('T')[0]);
 
   const summary = calculateKhataSummary(customers);
+  const filterOptions = extractCustomerFilterOptions(customers);
 
   const selectedCustomer = customers.find((c) => c.id === selectedCustomerId) || null;
   const customerTransactions = selectedCustomerId
@@ -123,14 +170,22 @@ export const KhataTab: React.FC<KhataTabProps> = ({
         .sort((a, b) => b.createdAt - a.createdAt)
     : [];
 
-  const filteredCustomers = customers.filter((c) => {
-    const matchesSearch =
-      c.name.toLowerCase().includes(searchQuery.toLowerCase()) || c.phone.includes(searchQuery);
-    if (!matchesSearch) return false;
-    if (filterType === 'RECEIVABLE') return c.runningBalance > 0;
-    if (filterType === 'PAYABLE') return c.runningBalance < 0;
-    if (filterType === 'SETTLED') return c.runningBalance === 0;
-    return true;
+  const overdueThreshold = resolveOverdueCreditThreshold(shop.overdueCreditThreshold);
+  const todayStr = new Date().toISOString().split('T')[0];
+  const overdueAlertCount = customers.filter(
+    (c) => evaluateCustomerCreditBadge(c, overdueThreshold, todayStr).shouldPulse
+  ).length;
+  const overdueDateCount = customers.filter(
+    (c) => evaluateCustomerCreditBadge(c, overdueThreshold, todayStr).isOverdueDate
+  ).length;
+
+  const filteredCustomers = filterKhataCustomers(customers, {
+    searchQuery,
+    balanceFilter: filterType,
+    businessTypeFilter,
+    locationFilter,
+    tagFilter,
+    todayDate: todayStr,
   });
 
   const handleSelectPhotoForNewCustomer = async (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -165,19 +220,56 @@ export const KhataTab: React.FC<KhataTabProps> = ({
   const handleCreateCustomer = (e: React.FormEvent) => {
     e.preventDefault();
     if (!newCustName.trim()) return;
+    const parsedTags = parseCustomerTags(newCustTagsRaw);
     const newId = onAddCustomer(
       newCustName.trim(),
       newCustPhone.trim(),
       newCustAddress.trim(),
-      newCustPhoto
+      newCustPhoto,
+      {
+        businessType: newCustBusinessType.trim() || undefined,
+        location: newCustLocation.trim() || undefined,
+        tags: parsedTags.length > 0 ? parsedTags : undefined,
+      }
     );
     setNewCustName('');
     setNewCustPhone('');
     setNewCustAddress('');
+    setNewCustBusinessType('');
+    setNewCustLocation('');
+    setNewCustTagsRaw('');
     setNewCustPhoto(undefined);
     setPhotoError(null);
     setShowAddCustomer(false);
     setSelectedCustomerId(newId);
+  };
+
+  const handleToggleNewTagPreset = (tag: string) => {
+    const current = parseCustomerTags(newCustTagsRaw);
+    const exists = current.some((t) => t.toLowerCase() === tag.toLowerCase());
+    const next = exists
+      ? current.filter((t) => t.toLowerCase() !== tag.toLowerCase())
+      : [...current, tag];
+    setNewCustTagsRaw(next.join(', '));
+  };
+
+  const startEditingMeta = (cust: Customer) => {
+    setEditBusinessType(cust.businessType || '');
+    setEditLocation(cust.location || '');
+    setEditTagsRaw((cust.tags || []).join(', '));
+    setIsEditingMeta(true);
+  };
+
+  const handleSaveMeta = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!selectedCustomer) return;
+    const parsedTags = parseCustomerTags(editTagsRaw);
+    onUpdateCustomerMeta(selectedCustomer.id, {
+      businessType: editBusinessType.trim() || undefined,
+      location: editLocation.trim() || undefined,
+      tags: parsedTags.length > 0 ? parsedTags : undefined,
+    });
+    setIsEditingMeta(false);
   };
 
   const handleCreateTransaction = (e: React.FormEvent) => {
@@ -203,12 +295,10 @@ export const KhataTab: React.FC<KhataTabProps> = ({
 
   const [smsSentId, setSmsSentId] = useState<string | null>(null);
 
-  const handleSendSmsReminder = async (customer: Customer) => {
-    await copyKhataSmsReminderToClipboard(customer.name, customer.runningBalance, shop, lang);
+  const handleSmsCopyFeedback = (customer: Customer) => {
+    void copyKhataSmsReminderToClipboard(customer.name, customer.runningBalance, shop, lang);
     setSmsSentId(customer.id);
     setTimeout(() => setSmsSentId(null), 2000);
-    const smsUrl = getKhataSmsUrl(customer.phone, customer.name, customer.runningBalance, shop, lang);
-    window.location.href = smsUrl;
   };
 
   return (
@@ -258,6 +348,7 @@ export const KhataTab: React.FC<KhataTabProps> = ({
             <button
               onClick={() => {
                 setConfirmDeleteId(null);
+                setIsEditingMeta(false);
                 setSelectedCustomerId(null);
               }}
               className="flex items-center gap-1.5 text-xs text-zinc-400 hover:text-white transition"
@@ -375,36 +466,173 @@ export const KhataTab: React.FC<KhataTabProps> = ({
                     className="h-9 px-2.5 rounded-lg bg-zinc-900 border border-zinc-700 text-[11px] text-zinc-200 font-mono"
                   />
                 </div>
+
+                {/* Business Type, Location & Tags Metadata + Edit */}
+                <div className="mt-2 space-y-1.5">
+                  <div className="flex flex-wrap items-center gap-2 text-[11px] text-zinc-400">
+                    {selectedCustomer.businessType && (
+                      <span className="inline-flex items-center gap-1 text-cyan-300 font-medium">
+                        <Briefcase width={16} height={16} className="w-3 h-3" />
+                        {selectedCustomer.businessType}
+                      </span>
+                    )}
+                    {selectedCustomer.businessType && selectedCustomer.location && (
+                      <span aria-hidden="true">·</span>
+                    )}
+                    {selectedCustomer.location && (
+                      <span className="inline-flex items-center gap-1 text-amber-300 font-medium">
+                        <MapPin width={16} height={16} className="w-3 h-3" />
+                        {selectedCustomer.location}
+                      </span>
+                    )}
+                    <button
+                      type="button"
+                      onClick={() =>
+                        isEditingMeta ? setIsEditingMeta(false) : startEditingMeta(selectedCustomer)
+                      }
+                      className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-zinc-800 hover:bg-zinc-700 text-[10px] text-zinc-200 border border-zinc-700"
+                    >
+                      <Edit3 width={16} height={16} className="w-3 h-3" />
+                      {isEditingMeta
+                        ? isHi
+                          ? 'बंद'
+                          : 'Close'
+                        : isHi
+                        ? 'श्रेणी / टैग'
+                        : 'Category / Tags'}
+                    </button>
+                  </div>
+
+                  {selectedCustomer.tags && selectedCustomer.tags.length > 0 && (
+                    <div className="text-[10px] text-purple-300 flex items-center gap-1.5 flex-wrap">
+                      <Tag width={16} height={16} className="w-3 h-3 text-purple-400" />
+                      <span>{selectedCustomer.tags.join(' · ')}</span>
+                    </div>
+                  )}
+
+                  {isEditingMeta && (
+                    <form
+                      onSubmit={handleSaveMeta}
+                      className="p-2.5 rounded-xl bg-zinc-900/90 border border-zinc-700 space-y-2 mt-1"
+                    >
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5">
+                        <select
+                          value={editBusinessType}
+                          onChange={(e) => setEditBusinessType(e.target.value)}
+                          aria-label={isHi ? 'व्यापार प्रकार' : 'Business Type'}
+                          className="h-9 px-2 rounded-lg bg-zinc-950 border border-zinc-700 text-xs text-white"
+                        >
+                          <option value="">
+                            {isHi ? '-- व्यापार प्रकार चुनें --' : '-- Business Type --'}
+                          </option>
+                          {CUSTOMER_BUSINESS_TYPES.map((bt) => (
+                            <option key={bt} value={bt}>
+                              {bt}
+                            </option>
+                          ))}
+                        </select>
+                        <input
+                          type="text"
+                          value={editLocation}
+                          onChange={(e) => setEditLocation(e.target.value)}
+                          placeholder={isHi ? 'स्थान / क्षेत्र' : 'Location / Market'}
+                          className="h-9 px-2.5 rounded-lg bg-zinc-950 border border-zinc-700 text-xs text-white"
+                        />
+                      </div>
+                      <input
+                        type="text"
+                        value={editTagsRaw}
+                        onChange={(e) => setEditTagsRaw(e.target.value)}
+                        placeholder={isHi ? 'टैग (कॉमा से लिखें: VIP, Monthly)' : 'Tags (comma-separated: VIP, Monthly)'}
+                        className="w-full h-9 px-2.5 rounded-lg bg-zinc-950 border border-zinc-700 text-xs text-white"
+                      />
+                      <div className="flex justify-end gap-1.5">
+                        <button
+                          type="button"
+                          onClick={() => setIsEditingMeta(false)}
+                          className="px-2.5 py-1 rounded bg-zinc-800 text-zinc-300 text-[11px]"
+                        >
+                          {isHi ? 'रद्द' : 'Cancel'}
+                        </button>
+                        <button
+                          type="submit"
+                          className="px-3 py-1 rounded bg-cyan-600 hover:bg-cyan-500 text-white font-bold text-[11px]"
+                        >
+                          {isHi ? 'सेव' : 'Save'}
+                        </button>
+                      </div>
+                    </form>
+                  )}
+                </div>
               </div>
             </div>
 
             {/* Running Balance Banner */}
-            <div className="text-left sm:text-right p-3 rounded-xl bg-zinc-900/90 border border-zinc-800">
-              <span className="text-[10px] text-zinc-400 block uppercase">
-                {selectedCustomer.runningBalance > 0
-                  ? isHi
-                    ? 'लेना बाकी (You will get)'
-                    : 'Pending Due (You will get)'
-                  : selectedCustomer.runningBalance < 0
-                  ? isHi
-                    ? 'देना बाकी (You will give)'
-                    : 'Advance (You will give)'
-                  : isHi
-                  ? 'खाता बराबर (Settled)'
-                  : 'Settled'}
-              </span>
-              <span
-                className={`text-xl font-black font-mono ${
-                  selectedCustomer.runningBalance > 0
-                    ? 'text-emerald-400'
-                    : selectedCustomer.runningBalance < 0
-                    ? 'text-amber-400'
-                    : 'text-zinc-400'
-                }`}
-              >
-                {formatINR(Math.abs(selectedCustomer.runningBalance))}
-              </span>
-            </div>
+            {(() => {
+              const detailBadge = evaluateCustomerCreditBadge(
+                selectedCustomer,
+                overdueThreshold,
+                todayStr
+              );
+              return (
+                <div
+                  data-credit-badge={
+                    detailBadge.shouldPulse
+                      ? 'overdue-pulse'
+                      : selectedCustomer.runningBalance > 0
+                      ? 'receivable'
+                      : selectedCustomer.runningBalance < 0
+                      ? 'payable'
+                      : 'settled'
+                  }
+                  className={`text-left sm:text-right p-3 rounded-xl border transition-colors ${
+                    detailBadge.shouldPulse
+                      ? 'bg-rose-950/35 border-rose-500/55 credit-badge-overdue-pulse'
+                      : 'bg-zinc-900/90 border-zinc-800'
+                  }`}
+                >
+                  <div className="flex items-center sm:justify-end gap-1.5 mb-0.5">
+                    <span className="text-[10px] text-zinc-400 uppercase">
+                      {selectedCustomer.runningBalance > 0
+                        ? isHi
+                          ? 'लेना बाकी (You will get)'
+                          : 'Pending Due (You will get)'
+                        : selectedCustomer.runningBalance < 0
+                        ? isHi
+                          ? 'देना बाकी (You will give)'
+                          : 'Advance (You will give)'
+                        : isHi
+                        ? 'खाता बराबर (Settled)'
+                        : 'Settled'}
+                    </span>
+                    {detailBadge.shouldPulse && (
+                      <span className="px-1.5 py-0.5 rounded bg-rose-500/20 border border-rose-400/40 text-[9px] font-bold text-rose-200 uppercase tracking-wide">
+                        {detailBadge.isOverdueDate
+                          ? isHi
+                            ? `अतिदेय > ${formatINR(detailBadge.threshold)}`
+                            : `Overdue > ${formatINR(detailBadge.threshold)}`
+                          : isHi
+                          ? `सीमा पार > ${formatINR(detailBadge.threshold)}`
+                          : `Over Limit > ${formatINR(detailBadge.threshold)}`}
+                      </span>
+                    )}
+                  </div>
+                  <span
+                    className={`text-xl font-black font-mono tabular-nums ${
+                      detailBadge.shouldPulse
+                        ? 'text-rose-300'
+                        : selectedCustomer.runningBalance > 0
+                        ? 'text-emerald-400'
+                        : selectedCustomer.runningBalance < 0
+                        ? 'text-amber-400'
+                        : 'text-zinc-400'
+                    }`}
+                  >
+                    {formatINR(Math.abs(selectedCustomer.runningBalance))}
+                  </span>
+                </div>
+              );
+            })()}
           </div>
 
           {/* Quick Reminder & Action Buttons */}
@@ -417,9 +645,15 @@ export const KhataTab: React.FC<KhataTabProps> = ({
               <span>{isHi ? 'व्हाट्सएप तगादा' : 'WhatsApp Reminder'}</span>
             </button>
 
-            <button
-              type="button"
-              onClick={() => handleSendSmsReminder(selectedCustomer)}
+            <a
+              href={getKhataSmsUrl(
+                selectedCustomer.phone,
+                selectedCustomer.name,
+                selectedCustomer.runningBalance,
+                shop,
+                lang
+              )}
+              onClick={() => handleSmsCopyFeedback(selectedCustomer)}
               className="flex-1 py-2 px-3 rounded-xl bg-cyan-600/90 hover:bg-cyan-500 text-white font-bold text-xs flex items-center justify-center gap-1.5 shadow-md shadow-cyan-600/20 transition active:scale-95 whitespace-nowrap"
               title={isHi ? 'SMS तगादा / रिमाइंडर भेजें' : 'Send 1-Tap SMS Reminder'}
               aria-label={`SMS reminder for ${selectedCustomer.name}`}
@@ -430,7 +664,7 @@ export const KhataTab: React.FC<KhataTabProps> = ({
                 <Smartphone width={16} height={16} className="w-3.5 h-3.5" />
               )}
               <span>{isHi ? 'SMS तगादा' : 'SMS Reminder'}</span>
-            </button>
+            </a>
           </div>
 
           {/* You Gave / You Got Buttons */}
@@ -524,14 +758,23 @@ export const KhataTab: React.FC<KhataTabProps> = ({
         <div className="glass-panel border border-zinc-800 rounded-2xl p-3 shadow-xl text-zinc-100 animate-card-enter">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pb-2.5 border-b border-zinc-800">
             <div>
-              <h3 className="text-[18px] font-bold text-white flex items-center gap-2 leading-tight">
+              <h3 className="text-[18px] font-bold text-white flex flex-wrap items-center gap-2 leading-tight">
                 {isHi ? 'ग्राहक खाता बही' : 'Customer Ledger'}
                 <span className="text-[10px] px-2 py-0.5 rounded-full bg-zinc-800 text-zinc-300">
                   {customers.length}
                 </span>
+                {overdueAlertCount > 0 && (
+                  <span className="text-[10px] px-2 py-0.5 rounded-full bg-rose-500/15 border border-rose-500/40 text-rose-300 font-semibold tabular-nums">
+                    {isHi
+                      ? `${overdueAlertCount} अतिदेय > ${formatINR(overdueThreshold)}`
+                      : `${overdueAlertCount} Overdue > ${formatINR(overdueThreshold)}`}
+                  </span>
+                )}
               </h3>
               <p className="text-[10px] text-zinc-400">
-                {isHi ? 'उधार व जमा का दैनिक हिसाब' : 'Daily credit & debit records'}
+                {isHi
+                  ? `उधार व जमा का दैनिक हिसाब • अलर्ट सीमा ${formatINR(overdueThreshold)}`
+                  : `Daily credit & debit records • Alert above ${formatINR(overdueThreshold)}`}
               </p>
             </div>
 
@@ -558,37 +801,118 @@ export const KhataTab: React.FC<KhataTabProps> = ({
             </div>
 
             <div className="flex gap-1 overflow-x-auto text-[11px]">
-              {(['ALL', 'RECEIVABLE', 'PAYABLE', 'SETTLED'] as const).map((mode) => (
+              {(['ALL', 'RECEIVABLE', 'OVERDUE', 'PAYABLE', 'SETTLED'] as const).map((mode) => (
                 <button
                   key={mode}
+                  type="button"
+                  data-filter-pill={mode}
                   onClick={() => setFilterType(mode)}
-                  className={`px-2.5 py-1 rounded-lg font-medium whitespace-nowrap border transition ${
+                  className={`px-2.5 py-1 rounded-lg font-medium whitespace-nowrap border transition flex items-center gap-1 ${
                     filterType === mode
-                      ? 'bg-cyan-500/20 text-cyan-300 border-cyan-500/40'
+                      ? mode === 'OVERDUE'
+                        ? 'bg-rose-500/20 text-rose-300 border-rose-500/45'
+                        : 'bg-cyan-500/20 text-cyan-300 border-cyan-500/40'
+                      : mode === 'OVERDUE' && overdueDateCount > 0
+                      ? 'bg-rose-950/30 text-rose-300/90 border-rose-500/30 hover:text-rose-200'
                       : 'bg-zinc-900 text-zinc-400 border-zinc-800 hover:text-zinc-200'
                   }`}
                 >
-                  {mode === 'ALL'
-                    ? isHi
-                      ? 'सभी'
-                      : 'All'
-                    : mode === 'RECEIVABLE'
-                    ? isHi
-                      ? 'लेना है'
-                      : "You'll Get"
-                    : mode === 'PAYABLE'
-                    ? isHi
-                      ? 'देना है'
-                      : "You'll Give"
-                    : isHi
-                    ? 'बराबर'
-                    : 'Settled'}
+                  <span>
+                    {mode === 'ALL'
+                      ? isHi
+                        ? 'सभी'
+                        : 'All'
+                      : mode === 'RECEIVABLE'
+                      ? isHi
+                        ? 'लेना है'
+                        : "You'll Get"
+                      : mode === 'OVERDUE'
+                      ? isHi
+                        ? 'केवल अतिदेय'
+                        : 'Overdue Only'
+                      : mode === 'PAYABLE'
+                      ? isHi
+                        ? 'देना है'
+                        : "You'll Give"
+                      : isHi
+                      ? 'बराबर'
+                      : 'Settled'}
+                  </span>
+                  {mode === 'OVERDUE' && overdueDateCount > 0 && (
+                    <span className="text-[9px] px-1 py-0.2 rounded bg-rose-500/25 text-rose-200 font-bold tabular-nums">
+                      {overdueDateCount}
+                    </span>
+                  )}
                 </button>
               ))}
             </div>
           </div>
 
-          {/* Customer Cards with 1-Tap WhatsApp Udhaar Reminder per Row */}
+          {/* Category, Location & Tag Organization Filters */}
+          {(filterOptions.businessTypes.length > 0 ||
+            filterOptions.locations.length > 0 ||
+            filterOptions.tags.length > 0) && (
+            <div className="mt-2 grid grid-cols-2 sm:grid-cols-3 gap-1.5">
+              <select
+                value={businessTypeFilter}
+                onChange={(e) => setBusinessTypeFilter(e.target.value)}
+                aria-label={isHi ? 'व्यापार प्रकार फ़िल्टर' : 'Filter by business type'}
+                className="h-9 px-2 rounded-lg bg-zinc-900 border border-zinc-700/80 text-[11px] text-zinc-200 focus:outline-none focus:border-cyan-400"
+              >
+                <option value="ALL">{isHi ? 'सभी व्यापार प्रकार' : 'All Business Types'}</option>
+                {filterOptions.businessTypes.map((bt) => (
+                  <option key={bt} value={bt}>
+                    {bt}
+                  </option>
+                ))}
+              </select>
+
+              <select
+                value={locationFilter}
+                onChange={(e) => setLocationFilter(e.target.value)}
+                aria-label={isHi ? 'स्थान फ़िल्टर' : 'Filter by location'}
+                className="h-9 px-2 rounded-lg bg-zinc-900 border border-zinc-700/80 text-[11px] text-zinc-200 focus:outline-none focus:border-cyan-400"
+              >
+                <option value="ALL">{isHi ? 'सभी स्थान / क्षेत्र' : 'All Locations'}</option>
+                {filterOptions.locations.map((loc) => (
+                  <option key={loc} value={loc}>
+                    {loc}
+                  </option>
+                ))}
+              </select>
+
+              <div className="col-span-2 sm:col-span-1 flex gap-1.5">
+                <select
+                  value={tagFilter}
+                  onChange={(e) => setTagFilter(e.target.value)}
+                  aria-label={isHi ? 'टैग फ़िल्टर' : 'Filter by tag'}
+                  className="flex-1 h-9 px-2 rounded-lg bg-zinc-900 border border-zinc-700/80 text-[11px] text-zinc-200 focus:outline-none focus:border-cyan-400"
+                >
+                  <option value="ALL">{isHi ? 'सभी टैग' : 'All Tags'}</option>
+                  {filterOptions.tags.map((tg) => (
+                    <option key={tg} value={tg}>
+                      #{tg}
+                    </option>
+                  ))}
+                </select>
+                {(businessTypeFilter !== 'ALL' || locationFilter !== 'ALL' || tagFilter !== 'ALL') && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setBusinessTypeFilter('ALL');
+                      setLocationFilter('ALL');
+                      setTagFilter('ALL');
+                    }}
+                    className="px-2.5 h-9 rounded-lg bg-zinc-800 hover:bg-zinc-700 text-[11px] text-zinc-300 border border-zinc-700"
+                  >
+                    {isHi ? 'साफ़' : 'Reset'}
+                  </button>
+                )}
+              </div>
+            </div>
+          )}
+
+          {/* Customer Cards with 1-Tap WhatsApp + SMS Udhaar Reminder per Row */}
           <div className="mt-2.5 space-y-2">
             {filteredCustomers.length === 0 ? (
               <div className="py-5 text-center text-zinc-500 text-xs">
@@ -597,7 +921,13 @@ export const KhataTab: React.FC<KhataTabProps> = ({
                   : 'No customer accounts found. Add one above!'}
               </div>
             ) : (
-              filteredCustomers.map((cust) => (
+              filteredCustomers.map((cust) => {
+                const creditBadge = evaluateCustomerCreditBadge(
+                  cust,
+                  overdueThreshold,
+                  todayStr
+                );
+                return (
                 <div
                   key={cust.id}
                   className="w-full p-2.5 rounded-xl bg-zinc-900/70 border border-zinc-800 hover:border-cyan-500/40 transition flex items-center justify-between gap-2 group"
@@ -627,28 +957,62 @@ export const KhataTab: React.FC<KhataTabProps> = ({
                           {cust.phone || (isHi ? 'नंबर नहीं' : 'No phone')}
                           {cust.dueDate ? ` • ${isHi ? 'देय' : 'Due'} ${cust.dueDate}` : ''}
                         </p>
+                        {(cust.businessType || cust.location || (cust.tags && cust.tags.length > 0)) && (
+                          <p className="text-[10px] text-cyan-300/90 truncate mt-0.5">
+                            {[
+                              cust.businessType,
+                              cust.location,
+                              ...(cust.tags || []).map((t) => `#${t}`),
+                            ]
+                              .filter(Boolean)
+                              .join(' · ')}
+                          </p>
+                        )}
                       </div>
                     </div>
 
                     <div className="flex items-center gap-1.5 flex-shrink-0">
-                      <div className="text-right">
-                        <span
-                          className={`text-xs font-black font-mono block ${
-                            cust.runningBalance > 0
-                              ? 'text-emerald-400'
-                              : cust.runningBalance < 0
-                              ? 'text-amber-400'
-                              : 'text-zinc-400'
-                          }`}
-                        >
+                      <div
+                        data-credit-badge={
+                          creditBadge.shouldPulse
+                            ? 'overdue-pulse'
+                            : cust.runningBalance > 0
+                            ? 'receivable'
+                            : cust.runningBalance < 0
+                            ? 'payable'
+                            : 'settled'
+                        }
+                        className={`px-2 py-1 rounded-lg border text-right transition-colors ${
+                          creditBadge.shouldPulse
+                            ? 'bg-rose-500/15 border-rose-500/50 text-rose-300 credit-badge-overdue-pulse'
+                            : cust.runningBalance > 0
+                            ? 'bg-emerald-500/10 border-emerald-500/25 text-emerald-400'
+                            : cust.runningBalance < 0
+                            ? 'bg-amber-500/10 border-amber-500/25 text-amber-400'
+                            : 'bg-zinc-900/80 border-zinc-800 text-zinc-400'
+                        }`}
+                      >
+                        <span className="text-xs font-black font-mono tabular-nums block leading-tight">
                           {cust.runningBalance > 0
                             ? `+${formatINR(cust.runningBalance)}`
                             : cust.runningBalance < 0
                             ? `-${formatINR(Math.abs(cust.runningBalance))}`
                             : formatINR(0)}
                         </span>
-                        <span className="text-[9px] text-zinc-500">
-                          {cust.runningBalance > 0
+                        <span
+                          className={`text-[9px] font-semibold block leading-tight ${
+                            creditBadge.shouldPulse ? 'text-rose-200' : 'text-zinc-400'
+                          }`}
+                        >
+                          {creditBadge.shouldPulse
+                            ? creditBadge.isOverdueDate
+                              ? isHi
+                                ? 'अतिदेय'
+                                : 'Overdue'
+                              : isHi
+                              ? 'सीमा पार'
+                              : 'Overdue Limit'
+                            : cust.runningBalance > 0
                             ? isHi
                               ? 'लेना है'
                               : "You'll Get"
@@ -677,9 +1041,9 @@ export const KhataTab: React.FC<KhataTabProps> = ({
                   </button>
 
                   {/* One-Tap SMS Reminder Button Next to Balance */}
-                  <button
-                    type="button"
-                    onClick={() => handleSendSmsReminder(cust)}
+                  <a
+                    href={getKhataSmsUrl(cust.phone, cust.name, cust.runningBalance, shop, lang)}
+                    onClick={() => handleSmsCopyFeedback(cust)}
                     className="px-2 py-1.5 rounded-lg bg-cyan-600/20 hover:bg-cyan-600/40 text-cyan-300 border border-cyan-500/35 text-[10px] font-bold flex items-center gap-1 flex-shrink-0 transition active:scale-95"
                     title={isHi ? 'SMS उधार रिमाइंडर भेजें' : 'Send 1-Tap SMS Reminder'}
                     aria-label={`SMS reminder for ${cust.name}`}
@@ -690,13 +1054,23 @@ export const KhataTab: React.FC<KhataTabProps> = ({
                       <Smartphone width={16} height={16} className="w-3.5 h-3.5" />
                     )}
                     <span className="hidden xs:inline">SMS</span>
-                  </button>
+                  </a>
                 </div>
-              ))
+                );
+              })
             )}
           </div>
         </div>
       )}
+
+      {/* COMPACT KHARCHA / EXPENSES TRACKER + REAL NET PROFIT READOUT */}
+      <ExpenseKharchaCard
+        bills={bills}
+        expenses={expenses}
+        lang={lang}
+        onAddExpense={onAddExpense}
+        onDeleteExpense={onDeleteExpense}
+      />
 
       {/* ALWAYS-VISIBLE 6 STACKED KHATA LEDGER MODULES */}
       <KhataModules
@@ -714,6 +1088,7 @@ export const KhataTab: React.FC<KhataTabProps> = ({
         onDeleteSupplier={onDeleteSupplier}
         onAddCashbookEntry={onAddCashbookEntry}
         onDeleteCashbookEntry={onDeleteCashbookEntry}
+        onBackupExported={onBackupExported}
       />
 
       {/* SINGLE CLEAN 300x250 ADSTERRA CONTAINER STRICTLY BELOW SECTION 6 */}
@@ -833,6 +1208,75 @@ export const KhataTab: React.FC<KhataTabProps> = ({
                   placeholder="e.g. Main Market, Shop 4"
                   className="w-full h-9 px-3 rounded-xl bg-zinc-900 border border-zinc-700 text-xs text-white focus:outline-none focus:border-cyan-400"
                 />
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                <div>
+                  <label className="text-[11px] text-zinc-400 block mb-1">
+                    {isHi ? 'व्यापार प्रकार (Category)' : 'Business Type'}
+                  </label>
+                  <select
+                    value={newCustBusinessType}
+                    onChange={(e) => setNewCustBusinessType(e.target.value)}
+                    aria-label={isHi ? 'नए ग्राहक का व्यापार प्रकार' : 'New customer business type'}
+                    className="w-full h-9 px-2.5 rounded-xl bg-zinc-900 border border-zinc-700 text-xs text-white focus:outline-none focus:border-cyan-400"
+                  >
+                    <option value="">{isHi ? 'वैकल्पिक' : 'Optional'}</option>
+                    {CUSTOMER_BUSINESS_TYPES.map((bt) => (
+                      <option key={bt} value={bt}>
+                        {bt}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                <div>
+                  <label className="text-[11px] text-zinc-400 block mb-1">
+                    {isHi ? 'स्थान / क्षेत्र (Location)' : 'Location / Area'}
+                  </label>
+                  <input
+                    type="text"
+                    value={newCustLocation}
+                    onChange={(e) => setNewCustLocation(e.target.value)}
+                    placeholder={isHi ? 'उदा: मेन मार्केट' : 'e.g. Main Market'}
+                    className="w-full h-9 px-3 rounded-xl bg-zinc-900 border border-zinc-700 text-xs text-white focus:outline-none focus:border-cyan-400"
+                  />
+                </div>
+              </div>
+
+              <div>
+                <label className="text-[11px] text-zinc-400 block mb-1">
+                  {isHi ? 'कस्टम टैग (Tags)' : 'Tags (comma-separated)'}
+                </label>
+                <input
+                  type="text"
+                  value={newCustTagsRaw}
+                  onChange={(e) => setNewCustTagsRaw(e.target.value)}
+                  placeholder="e.g. VIP, Monthly Bill"
+                  className="w-full h-9 px-3 rounded-xl bg-zinc-900 border border-zinc-700 text-xs text-white focus:outline-none focus:border-cyan-400"
+                />
+                <div className="flex flex-wrap gap-1 mt-1.5">
+                  {PRESET_CUSTOMER_TAGS.map((tag) => {
+                    const active = parseCustomerTags(newCustTagsRaw).some(
+                      (t) => t.toLowerCase() === tag.toLowerCase()
+                    );
+                    return (
+                      <button
+                        key={tag}
+                        type="button"
+                        onClick={() => handleToggleNewTagPreset(tag)}
+                        className={`px-2 py-0.5 rounded text-[10px] font-semibold border transition ${
+                          active
+                            ? 'bg-cyan-500/25 text-cyan-200 border-cyan-400/50'
+                            : 'bg-zinc-900 text-zinc-400 border-zinc-700 hover:text-zinc-200'
+                        }`}
+                      >
+                        {active ? '✓ ' : '+ '}
+                        {tag}
+                      </button>
+                    );
+                  })}
+                </div>
               </div>
 
               <div className="pt-2 flex justify-end gap-2">

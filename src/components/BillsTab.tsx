@@ -31,7 +31,9 @@ import {
   generateInvoiceNumber,
   getWhatsAppShareUrl,
 } from '../utils/billing';
+import { filterCatalogSuggestions } from '../utils/businessTools';
 import { AnimatedCounter } from './AnimatedCounter';
+import { PeekCatMascot } from './PeekCatMascot';
 
 interface BillsTabProps {
   bills: Bill[];
@@ -41,6 +43,7 @@ interface BillsTabProps {
   lang: Language;
   pendingSkuInsert: CatalogItem | null;
   onClearPendingSku: () => void;
+  onAddCatalogItem: (item: Omit<CatalogItem, 'id'>) => void;
   onSaveBill: (bill: Bill, autoKhata: boolean) => void;
   onDeleteBill: (billId: string) => void;
   onOpenQR: (amount: number, invoiceNo: string) => void;
@@ -55,6 +58,7 @@ export const BillsTab: React.FC<BillsTabProps> = ({
   lang,
   pendingSkuInsert,
   onClearPendingSku,
+  onAddCatalogItem,
   onSaveBill,
   onDeleteBill,
   onOpenQR,
@@ -76,10 +80,11 @@ export const BillsTab: React.FC<BillsTabProps> = ({
     { id: '1', name: '', qty: 1, rate: 0, discountPercent: 0, amount: 0 },
   ]);
 
-  // Search & Filter & Inline Form Error
+  // Search & Filter & Inline Form Error & Autocomplete Focus
   const [searchQuery, setSearchQuery] = useState('');
   const [filterStatus, setFilterStatus] = useState<string>('ALL');
   const [formError, setFormError] = useState<string | null>(null);
+  const [activeAutoIndex, setActiveAutoIndex] = useState<number | null>(null);
 
   // Insert SKU if triggered from ToolsTab Quick SKU Catalog
   useEffect(() => {
@@ -122,6 +127,44 @@ export const BillsTab: React.FC<BillsTabProps> = ({
         )
         .slice(0, 4)
     : [];
+
+  const handleSelectCatalogSuggestion = (index: number, sku: CatalogItem) => {
+    const updated = [...items];
+    const current = updated[index];
+    const qty = current?.qty > 0 ? current.qty : 1;
+    const disc = current?.discountPercent || 0;
+    updated[index] = {
+      ...current,
+      name: sku.name,
+      unit: sku.unit,
+      qty,
+      rate: sku.rate,
+      amount: calculateItemAmount(qty, sku.rate, disc),
+    };
+    setItems(updated);
+    setActiveAutoIndex(null);
+    if (sku.gstRate > 0) {
+      if (taxType === 'NONE') setTaxType('GST');
+      setTaxRate(sku.gstRate);
+    }
+  };
+
+  const handleSaveItemToCatalog = (item: BillItem) => {
+    const trimmed = item.name.trim();
+    if (!trimmed) return;
+    const alreadyExists = catalog.some(
+      (c) => c.name.trim().toLowerCase() === trimmed.toLowerCase()
+    );
+    if (alreadyExists) return;
+    onAddCatalogItem({
+      name: trimmed,
+      unit: item.unit || 'pcs',
+      rate: Math.max(0, item.rate || 0),
+      gstRate: taxType !== 'NONE' ? taxRate : 0,
+      stockQty: 20,
+      minThreshold: 5,
+    });
+  };
 
   const handleItemChange = (index: number, field: keyof BillItem, value: string | number) => {
     const updated = [...items];
@@ -409,55 +452,69 @@ export const BillsTab: React.FC<BillsTabProps> = ({
 
         <form onSubmit={handleSubmitBill} className="mt-2 space-y-2">
           {/* Customer Name & Phone */}
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 relative">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 relative overflow-visible">
             <div>
               <label className="text-[11px] text-zinc-400 font-medium block mb-1">
                 {isHi ? 'ग्राहक का नाम' : 'Customer Name'}
               </label>
-              <input
-                type="text"
-                value={customerName}
-                onChange={(e) => setCustomerName(e.target.value)}
-                placeholder={isHi ? 'नाम दर्ज करें' : 'Customer Name'}
-                className="w-full h-9 px-3 rounded-xl bg-zinc-900/90 border border-zinc-700/80 text-xs text-white placeholder-zinc-500 focus:outline-none focus:border-cyan-400"
-              />
+              <div className="relative overflow-visible mt-3">
+                <PeekCatMascot
+                  idPrefix="cat-customer-name"
+                  isFilled={customerName.trim().length > 0}
+                  staggerDelaySec={0}
+                />
+                <input
+                  type="text"
+                  value={customerName}
+                  onChange={(e) => setCustomerName(e.target.value)}
+                  placeholder={isHi ? 'नाम दर्ज करें' : 'Customer Name'}
+                  className="relative z-10 w-full h-9 px-3 rounded-xl bg-zinc-900 border border-zinc-700/80 text-xs text-white placeholder-zinc-500 focus:outline-none focus:border-cyan-400"
+                />
 
-              {/* Suggestions from Khata */}
-              {filteredCustomerSuggestions.length > 0 && (
-                <div className="absolute top-[56px] left-0 right-0 sm:right-auto sm:w-64 z-20 bg-zinc-900 border border-zinc-700 rounded-xl shadow-2xl p-1 text-xs">
-                  <span className="text-[9px] text-zinc-500 px-2 py-0.5 block font-medium">
-                    {isHi ? 'खाते से चुनें:' : 'Select from Khata:'}
-                  </span>
-                  {filteredCustomerSuggestions.map((c) => (
-                    <button
-                      key={c.id}
-                      type="button"
-                      onClick={() => {
-                        setCustomerName(c.name);
-                        setCustomerPhone(c.phone);
-                      }}
-                      className="w-full text-left px-2.5 py-1.5 rounded-lg hover:bg-zinc-800 text-zinc-200 flex items-center justify-between"
-                    >
-                      <span className="font-semibold">{c.name}</span>
-                      <span className="text-[10px] text-zinc-400">{c.phone}</span>
-                    </button>
-                  ))}
-                </div>
-              )}
+                {/* Suggestions from Khata */}
+                {filteredCustomerSuggestions.length > 0 && (
+                  <div className="absolute top-full mt-1 left-0 right-0 sm:right-auto sm:w-64 z-30 bg-zinc-900 border border-zinc-700 rounded-xl shadow-2xl p-1 text-xs">
+                    <span className="text-[9px] text-zinc-500 px-2 py-0.5 block font-medium">
+                      {isHi ? 'खाते से चुनें:' : 'Select from Khata:'}
+                    </span>
+                    {filteredCustomerSuggestions.map((c) => (
+                      <button
+                        key={c.id}
+                        type="button"
+                        onClick={() => {
+                          setCustomerName(c.name);
+                          setCustomerPhone(c.phone);
+                        }}
+                        className="w-full text-left px-2.5 py-1.5 rounded-lg hover:bg-zinc-800 text-zinc-200 flex items-center justify-between"
+                      >
+                        <span className="font-semibold">{c.name}</span>
+                        <span className="text-[10px] text-zinc-400">{c.phone}</span>
+                      </button>
+                    ))}
+                  </div>
+                )}
+              </div>
             </div>
 
             <div>
               <label className="text-[11px] text-zinc-400 font-medium block mb-1">
                 {isHi ? 'मोबाइल नंबर (व्हाट्सएप हेतु)' : 'Mobile Phone'}
               </label>
-              <input
-                type="tel"
-                value={customerPhone}
-                onChange={(e) => setCustomerPhone(e.target.value)}
-                placeholder="10-digit Phone"
-                maxLength={10}
-                className="w-full h-9 px-3 rounded-xl bg-zinc-900/90 border border-zinc-700/80 text-xs text-white placeholder-zinc-500 focus:outline-none focus:border-cyan-400 font-mono"
-              />
+              <div className="relative overflow-visible mt-3">
+                <PeekCatMascot
+                  idPrefix="cat-customer-phone"
+                  isFilled={customerPhone.trim().length > 0}
+                  staggerDelaySec={8}
+                />
+                <input
+                  type="tel"
+                  value={customerPhone}
+                  onChange={(e) => setCustomerPhone(e.target.value)}
+                  placeholder="10-digit Phone"
+                  maxLength={10}
+                  className="relative z-10 w-full h-9 px-3 rounded-xl bg-zinc-900 border border-zinc-700/80 text-xs text-white placeholder-zinc-500 focus:outline-none focus:border-cyan-400 font-mono"
+                />
+              </div>
             </div>
           </div>
 
@@ -525,23 +582,69 @@ export const BillsTab: React.FC<BillsTabProps> = ({
                     )
                   : undefined;
                 const isLowStock = matchedSku ? matchedSku.stockQty <= matchedSku.minThreshold : false;
+                const itemSuggestions =
+                  activeAutoIndex === index && item.name.trim().length >= 1
+                    ? filterCatalogSuggestions(catalog, item.name, 6)
+                    : [];
+                const canQuickSaveToCatalog = Boolean(item.name.trim() && !matchedSku);
 
                 return (
                   <div
                     key={item.id}
-                    className="p-2.5 rounded-xl bg-zinc-950/70 border border-zinc-800 flex flex-col gap-2"
+                    className="p-2.5 rounded-xl bg-zinc-950/70 border border-zinc-800 flex flex-col gap-2 relative"
                   >
-                    <div className="flex items-center gap-2">
-                      <input
-                        type="text"
-                        value={item.name}
-                        onChange={(e) => handleItemChange(index, 'name', e.target.value)}
-                        placeholder={isHi ? `आइटम #${index + 1}` : `Item #${index + 1} Name`}
-                        className="flex-1 px-2.5 py-1.5 rounded-lg bg-zinc-900 border border-zinc-700/70 text-xs text-white placeholder-zinc-500 focus:outline-none focus:border-cyan-400"
-                      />
+                    <div className="flex flex-wrap items-center gap-1.5 relative">
+                      <div className="relative flex-1 min-w-[150px]">
+                        <input
+                          type="text"
+                          value={item.name}
+                          onFocus={() => setActiveAutoIndex(index)}
+                          onBlur={() => setTimeout(() => setActiveAutoIndex((cur) => (cur === index ? null : cur)), 160)}
+                          onChange={(e) => {
+                            setActiveAutoIndex(index);
+                            handleItemChange(index, 'name', e.target.value);
+                          }}
+                          placeholder={isHi ? `आइटम #${index + 1}` : `Item #${index + 1} Name`}
+                          aria-label={`Item ${index + 1} name`}
+                          className="w-full h-9 px-2.5 rounded-lg bg-zinc-900 border border-zinc-700/70 text-xs text-white placeholder-zinc-500 focus:outline-none focus:border-cyan-400"
+                        />
+
+                        {itemSuggestions.length > 0 && (
+                          <div
+                            className="absolute left-0 right-0 top-[38px] z-30 bg-zinc-900 border border-cyan-500/40 rounded-xl shadow-2xl p-1 text-xs max-h-48 overflow-y-auto"
+                            role="listbox"
+                            aria-label="Catalog suggestions"
+                          >
+                            {itemSuggestions.map((sku) => (
+                              <button
+                                key={sku.id}
+                                type="button"
+                                onMouseDown={(ev) => {
+                                  ev.preventDefault();
+                                  handleSelectCatalogSuggestion(index, sku);
+                                }}
+                                onClick={() => handleSelectCatalogSuggestion(index, sku)}
+                                className="w-full text-left px-2.5 py-1.5 rounded-lg hover:bg-zinc-800 text-zinc-100 flex items-center justify-between gap-2"
+                              >
+                                <span className="font-semibold truncate">{sku.name}</span>
+                                <span className="text-[10px] font-mono tabular-nums text-cyan-300 flex-shrink-0">
+                                  ₹{sku.rate}/{sku.unit} • GST {sku.gstRate}%
+                                </span>
+                              </button>
+                            ))}
+                          </div>
+                        )}
+                      </div>
+
+                      {item.unit && (
+                        <span className="text-[9px] px-1.5 py-0.5 rounded bg-zinc-800 text-zinc-300 border border-zinc-700 font-mono">
+                          {item.unit}
+                        </span>
+                      )}
+
                       {matchedSku && (
                         <span
-                          className={`text-[9px] px-2 py-0.5 rounded-full font-bold border whitespace-nowrap ${
+                          className={`text-[9px] px-2 py-0.5 rounded-full font-bold border whitespace-nowrap tabular-nums ${
                             isLowStock
                               ? 'bg-rose-500/20 text-rose-300 border-rose-500/40'
                               : 'bg-emerald-500/15 text-emerald-300 border-emerald-500/30'
@@ -550,6 +653,16 @@ export const BillsTab: React.FC<BillsTabProps> = ({
                           {isLowStock ? '⚠ Low: ' : 'Stock: '}
                           {matchedSku.stockQty} {matchedSku.unit}
                         </span>
+                      )}
+
+                      {canQuickSaveToCatalog && (
+                        <button
+                          type="button"
+                          onClick={() => handleSaveItemToCatalog(item)}
+                          className="h-7 px-2 rounded-lg bg-cyan-500/15 hover:bg-cyan-500/25 text-cyan-300 border border-cyan-500/35 text-[10px] font-bold whitespace-nowrap transition active:scale-95"
+                        >
+                          {isHi ? '+ कैटलॉग में सेव' : '+ Save to Catalog'}
+                        </button>
                       )}
                     </div>
 
@@ -563,7 +676,7 @@ export const BillsTab: React.FC<BillsTabProps> = ({
                           onChange={(e) =>
                             handleItemChange(index, 'qty', parseFloat(e.target.value) || 0)
                           }
-                          className="w-full px-2 py-1 rounded-lg bg-zinc-900 border border-zinc-700/70 text-xs text-white text-center font-mono focus:outline-none focus:border-cyan-400"
+                          className="w-full h-9 px-2 rounded-lg bg-zinc-900 border border-zinc-700/70 text-xs text-white text-center font-mono tabular-nums focus:outline-none focus:border-cyan-400"
                         />
                       </div>
 
@@ -578,7 +691,7 @@ export const BillsTab: React.FC<BillsTabProps> = ({
                             handleItemChange(index, 'rate', parseFloat(e.target.value) || 0)
                           }
                           placeholder="0"
-                          className="w-full px-2 py-1 rounded-lg bg-zinc-900 border border-zinc-700/70 text-xs text-white text-right font-mono focus:outline-none focus:border-cyan-400"
+                          className="w-full h-9 px-2 rounded-lg bg-zinc-900 border border-zinc-700/70 text-xs text-white text-right font-mono tabular-nums focus:outline-none focus:border-cyan-400"
                         />
                       </div>
 
@@ -597,13 +710,13 @@ export const BillsTab: React.FC<BillsTabProps> = ({
                             )
                           }
                           placeholder="0"
-                          className="w-full px-2 py-1 rounded-lg bg-zinc-900 border border-zinc-700/70 text-xs text-white text-center font-mono focus:outline-none focus:border-cyan-400"
+                          className="w-full h-9 px-2 rounded-lg bg-zinc-900 border border-zinc-700/70 text-xs text-white text-center font-mono tabular-nums focus:outline-none focus:border-cyan-400"
                         />
                       </div>
 
                       <div className="w-20 text-right">
                         <span className="text-[9px] text-zinc-500 block uppercase">Total</span>
-                        <span className="text-xs font-bold text-cyan-300 font-mono block py-1">
+                        <span className="text-xs font-bold text-cyan-300 font-mono tabular-nums block py-1">
                           ₹{item.amount.toFixed(2)}
                         </span>
                       </div>

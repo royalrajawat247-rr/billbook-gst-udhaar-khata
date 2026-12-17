@@ -5,6 +5,10 @@
     -webkit-tap-highlight-color: transparent;
   }
   
+  html {
+    scroll-padding-bottom: 76px;
+  }
+
   /* Ensure standard Arabic numerals everywhere (1, 2, 3, 4, 5, 6, 7, 8, 9, 0) */
   body {
     font-variant-numeric: tabular-nums lining-nums;
@@ -226,10 +230,158 @@
   transition: opacity 220ms ease;
 }
 
+/* Subtle low-glare pulse for overdue customer credit badges above threshold */
+@keyframes overdueCreditPulse {
+  0%, 100% {
+    box-shadow:
+      0 0 0 0 rgba(244, 63, 94, 0.26),
+      0 0 8px -2px rgba(244, 63, 94, 0.16);
+    border-color: rgba(244, 63, 94, 0.45);
+    transform: scale(1);
+  }
+  50% {
+    box-shadow:
+      0 0 0 4px rgba(244, 63, 94, 0),
+      0 0 14px 0 rgba(244, 63, 94, 0.34);
+    border-color: rgba(251, 113, 133, 0.78);
+    transform: scale(1.015);
+  }
+}
+
+.credit-badge-overdue-pulse {
+  animation: overdueCreditPulse 2.4s ease-in-out infinite;
+  will-change: transform, box-shadow;
+}
+
+/* Peek & Point mini cat-buddy mascot (GPU-only transform + opacity, staggered 16s cycle) */
+@keyframes catPeekHead {
+  0%, 6.7% {
+    transform: translate3d(0, 20px, 0);
+    opacity: 0;
+  }
+  9.5%, 15.4% {
+    transform: translate3d(0, 0, 0);
+    opacity: 1;
+  }
+  18.2%, 21.1% {
+    transform: translate3d(0, 18px, 0);
+    opacity: 0;
+  }
+  24%, 37.4% {
+    transform: translate3d(0, 0, 0);
+    opacity: 1;
+  }
+  42.5%, 48%, 100% {
+    transform: translate3d(0, 20px, 0);
+    opacity: 0;
+  }
+}
+
+@keyframes catEyeGaze {
+  0%, 10% {
+    transform: translate3d(0, 0, 0) scaleY(1);
+  }
+  10.8% {
+    transform: translate3d(0, 0, 0) scaleY(0.12);
+  }
+  11.6% {
+    transform: translate3d(0, 0, 0) scaleY(1);
+  }
+  12.6% {
+    transform: translate3d(0, 0, 0) scaleY(0.12);
+  }
+  13.4%, 21.5% {
+    transform: translate3d(0, 0, 0) scaleY(1);
+  }
+  24.5%, 37% {
+    transform: translate3d(0, 1.8px, 0) scaleY(1);
+  }
+  41%, 100% {
+    transform: translate3d(0, 0, 0) scaleY(1);
+  }
+}
+
+@keyframes catRestPaw {
+  0%, 22% {
+    transform: translate3d(0, 8px, 0);
+    opacity: 0;
+  }
+  24.5%, 37.4% {
+    transform: translate3d(0, 0, 0);
+    opacity: 1;
+  }
+  41%, 100% {
+    transform: translate3d(0, 8px, 0);
+    opacity: 0;
+  }
+}
+
+@keyframes catPointPaw {
+  0%, 22% {
+    transform: translate3d(0, -4px, 0);
+    opacity: 0;
+  }
+  24.5% {
+    transform: translate3d(0, 0, 0);
+    opacity: 1;
+  }
+  27.5% {
+    transform: translate3d(0, 4px, 0);
+    opacity: 1;
+  }
+  30.5% {
+    transform: translate3d(0, 0, 0);
+    opacity: 1;
+  }
+  33.5% {
+    transform: translate3d(0, 4px, 0);
+    opacity: 1;
+  }
+  36.5% {
+    transform: translate3d(0, 0, 0);
+    opacity: 1;
+  }
+  41%, 100% {
+    transform: translate3d(0, -4px, 0);
+    opacity: 0;
+  }
+}
+
+.cat-mascot-head {
+  animation: catPeekHead 16s cubic-bezier(0.22, 1, 0.36, 1) infinite both;
+  will-change: transform, opacity;
+}
+
+.cat-mascot-eyes {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: catEyeGaze 16s ease-in-out infinite both;
+  will-change: transform;
+}
+
+.cat-mascot-rest-paw {
+  animation: catRestPaw 16s cubic-bezier(0.22, 1, 0.36, 1) infinite both;
+  will-change: transform, opacity;
+}
+
+.cat-mascot-point-paw {
+  animation: catPointPaw 16s ease-in-out infinite both;
+  will-change: transform, opacity;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .animate-card-enter,
-  .tax-card-enter {
+  .tax-card-enter,
+  .credit-badge-overdue-pulse,
+  .cat-mascot-head,
+  .cat-mascot-eyes,
+  .cat-mascot-rest-paw,
+  .cat-mascot-point-paw {
     animation: none !important;
+  }
+
+  .cat-mascot-layer {
+    display: none !important;
   }
 
   .tax-card-3d {
@@ -276,26 +428,79 @@
     inset 0 1px 0 rgba(255, 255, 255, 0.2);
 }
 
+.specular-card {
+  box-shadow:
+    0 10px 24px -14px rgba(0, 0, 0, 0.85),
+    inset 0 1px 0 rgba(255, 255, 255, 0.14);
+}
+
 /* Print styles for A4 / Thermal Receipt printing */
 @media print {
+  @page {
+    margin: 8mm;
+  }
+
   body {
     background: #ffffff !important;
     color: #000000 !important;
   }
-  
-  canvas, header, nav, .no-print {
+
+  canvas,
+  header,
+  nav,
+  .no-print {
     display: none !important;
   }
-  
+
+  main:not(:has(.printable-area)),
+  section:not(:has(.printable-area)),
+  form:not(:has(.printable-area)) {
+    display: none !important;
+  }
+
+  [data-print-modal-root="true"] {
+    position: static !important;
+    inset: auto !important;
+    display: block !important;
+    padding: 0 !important;
+    background: #ffffff !important;
+    backdrop-filter: none !important;
+  }
+
+  [data-print-modal-dialog="true"] {
+    max-width: none !important;
+    max-height: none !important;
+    overflow: visible !important;
+    border: none !important;
+    box-shadow: none !important;
+    background: #ffffff !important;
+    padding: 0 !important;
+  }
+
   .printable-area {
     display: block !important;
     position: static !important;
-    width: 100% !important;
+    transform: none !important;
     background: #ffffff !important;
     color: #000000 !important;
     box-shadow: none !important;
     border: none !important;
-    padding: 0 !important;
-    margin: 0 !important;
+    margin: 0 auto !important;
+    padding: 4mm !important;
+  }
+
+  .printable-area.print-mode-thermal-58 {
+    width: 58mm !important;
+    max-width: 58mm !important;
+  }
+
+  .printable-area.print-mode-thermal-80 {
+    width: 80mm !important;
+    max-width: 80mm !important;
+  }
+
+  .printable-area.print-mode-a4 {
+    width: 100% !important;
+    max-width: 190mm !important;
   }
 }

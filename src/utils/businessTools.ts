@@ -4,6 +4,8 @@ import {
   CashbookEntry,
   CatalogItem,
   Customer,
+  ExpenseCategory,
+  ExpenseEntry,
   KhataTransaction,
   ShopProfile,
 } from '../types';
@@ -504,7 +506,95 @@ export function renderThermalReceiptToDataUrl(
   y += 6;
   drawDashed();
   if (shop.upiId) centerText(`UPI: ${shop.upiId}`, '12px monospace');
+  if (shop.termsAndConditions) {
+    centerText(shop.termsAndConditions.split('\n')[0].slice(0, 42), '10px monospace');
+  }
   centerText('*** THANK YOU! VISIT AGAIN ***', 'bold 12px monospace');
 
   return canvas.toDataURL('image/png');
 }
+
+export const PRIMARY_EXPENSE_CATEGORIES: Array<'Rent' | 'Electricity' | 'Stock Purchase' | 'Staff' | 'Other'> = [
+  'Rent',
+  'Electricity',
+  'Stock Purchase',
+  'Staff',
+  'Other',
+];
+
+export function normalizeExpenseCategory(
+  category: ExpenseCategory | string
+): 'Rent' | 'Electricity' | 'Stock Purchase' | 'Staff' | 'Other' {
+  if (category === 'Rent') return 'Rent';
+  if (category === 'Electricity') return 'Electricity';
+  if (category === 'Stock Purchase' || category === 'Stock') return 'Stock Purchase';
+  if (category === 'Staff') return 'Staff';
+  return 'Other';
+}
+
+export function computeCollectedSales(bills: Bill[]): number {
+  const total = bills.reduce((sum, b) => {
+    if (b.paymentStatus === 'Cash' || b.paymentStatus === 'UPI' || b.paymentStatus === 'Paid') {
+      return sum + (b.totalAmount || 0);
+    }
+    if (b.paymentStatus === 'Split') {
+      return sum + (b.cashAmount || 0) + (b.upiAmount || 0);
+    }
+    if (b.paymentStatus === 'Credit') {
+      return sum + Math.min(b.totalAmount || 0, Math.max(0, b.paidAmount || 0));
+    }
+    return sum;
+  }, 0);
+  return Math.round(total * 100) / 100;
+}
+
+export function computeNetProfitSummary(
+  bills: Bill[],
+  expenses: ExpenseEntry[]
+): {
+  collectedSales: number;
+  totalExpenses: number;
+  netProfit: number;
+} {
+  const collectedSales = computeCollectedSales(bills);
+  const totalExpenses =
+    Math.round(expenses.reduce((sum, e) => sum + Math.max(0, e.amount || 0), 0) * 100) / 100;
+  const netProfit = Math.round((collectedSales - totalExpenses) * 100) / 100;
+  return { collectedSales, totalExpenses, netProfit };
+}
+
+export const BACKUP_REMINDER_INTERVAL_MS = 24 * 60 * 60 * 1000;
+
+export function isDailyBackupDue(
+  hasRecords: boolean,
+  lastBackupAt: number | null | undefined,
+  now: number = Date.now()
+): boolean {
+  if (!hasRecords) return false;
+  if (!lastBackupAt || !Number.isFinite(lastBackupAt) || lastBackupAt <= 0) return true;
+  return now - lastBackupAt >= BACKUP_REMINDER_INTERVAL_MS;
+}
+
+export function filterCatalogSuggestions(
+  catalog: CatalogItem[],
+  query: string,
+  limit: number = 6
+): CatalogItem[] {
+  const q = (query || '').trim().toLowerCase();
+  if (!q || catalog.length === 0) return [];
+
+  const startsWith: CatalogItem[] = [];
+  const contains: CatalogItem[] = [];
+
+  for (const item of catalog) {
+    const nameLower = item.name.trim().toLowerCase();
+    if (nameLower.startsWith(q)) {
+      startsWith.push(item);
+    } else if (nameLower.includes(q)) {
+      contains.push(item);
+    }
+  }
+
+  return [...startsWith, ...contains].slice(0, Math.max(1, limit));
+}
+

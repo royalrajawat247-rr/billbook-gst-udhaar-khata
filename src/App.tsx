@@ -33,8 +33,13 @@ import { TechLabsHubSheet } from './components/TechLabsHubSheet';
 import { VoiceAssistantModal } from './components/VoiceAssistantModal';
 import { UPIQRModal } from './components/UPIQRModal';
 import { PrintableReceiptModal } from './components/PrintableReceiptModal';
+import { DailyBackupBanner } from './components/DailyBackupBanner';
 import { calculateCustomerBalance } from './utils/khata';
-import { deductInventoryForBill } from './utils/businessTools';
+import {
+  buildLedgerCsv,
+  deductInventoryForBill,
+  isDailyBackupDue,
+} from './utils/businessTools';
 import { generateInvoiceNumber } from './utils/billing';
 
 const STORAGE_KEYS = {
@@ -48,6 +53,7 @@ const STORAGE_KEYS = {
   CASHBOOK: 'rr_cashbook_v2',
   STAFF: 'rr_staff_v2',
   EXPENSES: 'rr_expenses_v2',
+  LAST_BACKUP_AT: 'rr_last_backup_at_v2',
   SCENE: 'rr_scene_mode_v2',
   LANG: 'rr_lang_v2',
   HAPTIC: 'rr_haptic_v2',
@@ -86,6 +92,13 @@ export default function App() {
   const [activeTab, setActiveTab] = useState<TabType>('bills');
   const [toastMessage, setToastMessage] = useState<string | null>(null);
   const [pendingSkuInsert, setPendingSkuInsert] = useState<CatalogItem | null>(null);
+  const [lastBackupAt, setLastBackupAt] = useState<number | null>(() => {
+    const raw = localStorage.getItem(STORAGE_KEYS.LAST_BACKUP_AT);
+    if (!raw) return null;
+    const parsed = Number(raw);
+    return Number.isFinite(parsed) && parsed > 0 ? parsed : null;
+  });
+  const [backupDismissed, setBackupDismissed] = useState(false);
 
   // Shop Profile (persisted, zero hardcoded details)
   const [shop, setShop] = useState<ShopProfile>(() => {
@@ -97,6 +110,7 @@ export default function App() {
       gstin: '',
       upiId: '',
       invoicePrefix: '',
+      termsAndConditions: '',
     });
     if (parsed.ownerName === 'Aditya Verma' && parsed.phone === '9876543210') {
       return {
@@ -266,12 +280,62 @@ export default function App() {
     setIsHubOpen(true);
   };
 
+  const markBackupExported = () => {
+    const now = Date.now();
+    setLastBackupAt(now);
+    setBackupDismissed(false);
+    localStorage.setItem(STORAGE_KEYS.LAST_BACKUP_AT, String(now));
+  };
+
+  const handleQuickExportJson = () => {
+    triggerHaptic();
+    const backupData = {
+      app: 'BillBook: GST & Udhaar Khata',
+      version: '2.5.0',
+      exportedAt: new Date().toISOString(),
+      shop,
+      bills,
+      customers,
+      transactions,
+      catalog,
+      suppliers,
+      supplierTxs,
+      cashbook,
+      staff,
+      expenses,
+    };
+    const blob = new Blob([JSON.stringify(backupData, null, 2)], { type: 'application/json' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `rr_khata_backup_${new Date().toISOString().split('T')[0]}.json`;
+    a.click();
+    URL.revokeObjectURL(url);
+    markBackupExported();
+    showToast(lang === 'hi' ? 'दैनिक JSON बैकअप सुरक्षित!' : 'Daily JSON backup saved!');
+  };
+
+  const handleQuickExportCsv = () => {
+    triggerHaptic();
+    const csv = buildLedgerCsv(customers, transactions);
+    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `rr_khata_ledger_${new Date().toISOString().split('T')[0]}.csv`;
+    a.click();
+    URL.revokeObjectURL(url);
+    markBackupExported();
+    showToast(lang === 'hi' ? 'लेजर CSV एक्सपोर्ट हो गया!' : 'Ledger CSV exported!');
+  };
+
   // Khata Operations
   const handleAddCustomer = (
     name: string,
     phone: string,
     address?: string,
-    photoDataUrl?: string
+    photoDataUrl?: string,
+    meta?: { businessType?: string; location?: string; tags?: string[] }
   ): string => {
     triggerHaptic();
     const newId = 'c_' + Date.now();
@@ -281,6 +345,9 @@ export default function App() {
       phone,
       address,
       photoDataUrl,
+      businessType: meta?.businessType || undefined,
+      location: meta?.location || undefined,
+      tags: meta?.tags && meta.tags.length > 0 ? meta.tags : undefined,
       runningBalance: 0,
       lastTransactionAt: Date.now(),
       createdAt: Date.now(),
@@ -312,6 +379,26 @@ export default function App() {
       prev.map((c) => (c.id === customerId ? { ...c, dueDate } : c))
     );
     showToast(lang === 'hi' ? 'वसूली तिथि सेव हुई' : 'Due promise date saved');
+  };
+
+  const handleUpdateCustomerMeta = (
+    customerId: string,
+    meta: { businessType?: string; location?: string; tags?: string[] }
+  ) => {
+    triggerHaptic();
+    setCustomers((prev) =>
+      prev.map((c) =>
+        c.id === customerId
+          ? {
+              ...c,
+              businessType: meta.businessType || undefined,
+              location: meta.location || undefined,
+              tags: meta.tags && meta.tags.length > 0 ? meta.tags : undefined,
+            }
+          : c
+      )
+    );
+    showToast(lang === 'hi' ? 'ग्राहक श्रेणी व टैग अपडेट हुए' : 'Customer category & tags updated');
   };
 
   const handleAddKhataTransaction = (
@@ -736,6 +823,23 @@ export default function App() {
         className="relative z-10 w-full max-w-3xl mx-auto px-3 pt-2"
         style={{ paddingBottom: '60px' }}
       >
+        {isDailyBackupDue(
+          bills.length > 0 ||
+            customers.length > 0 ||
+            transactions.length > 0 ||
+            expenses.length > 0 ||
+            catalog.length > 0,
+          lastBackupAt
+        ) &&
+          !backupDismissed && (
+            <DailyBackupBanner
+              lang={lang}
+              onExportCsv={handleQuickExportCsv}
+              onExportJson={handleQuickExportJson}
+              onDismiss={() => setBackupDismissed(true)}
+            />
+          )}
+
         <div key={activeTab} className="animate-tab-switch">
           {activeTab === 'bills' && (
             <BillsTab
@@ -746,6 +850,7 @@ export default function App() {
               lang={lang}
               pendingSkuInsert={pendingSkuInsert}
               onClearPendingSku={() => setPendingSkuInsert(null)}
+              onAddCatalogItem={handleAddCatalogItem}
               onSaveBill={handleSaveBill}
               onDeleteBill={handleDeleteBill}
               onOpenQR={(amount, invoiceNo) =>
@@ -762,11 +867,14 @@ export default function App() {
               suppliers={suppliers}
               supplierTxs={supplierTxs}
               cashbook={cashbook}
+              bills={bills}
+              expenses={expenses}
               shop={shop}
               lang={lang}
               onAddCustomer={handleAddCustomer}
               onUpdateCustomerPhoto={handleUpdateCustomerPhoto}
               onUpdateCustomerDueDate={handleUpdateCustomerDueDate}
+              onUpdateCustomerMeta={handleUpdateCustomerMeta}
               onAddTransaction={handleAddKhataTransaction}
               onDeleteCustomer={handleDeleteCustomer}
               onDeleteTransaction={handleDeleteTransaction}
@@ -775,6 +883,9 @@ export default function App() {
               onDeleteSupplier={handleDeleteSupplier}
               onAddCashbookEntry={handleAddCashbookEntry}
               onDeleteCashbookEntry={handleDeleteCashbookEntry}
+              onAddExpense={handleAddExpense}
+              onDeleteExpense={handleDeleteExpense}
+              onBackupExported={markBackupExported}
             />
           )}
 
@@ -822,6 +933,7 @@ export default function App() {
               }}
               onToggleHaptic={() => setHapticEnabled(!hapticEnabled)}
               onToggleLanguage={handleToggleLanguage}
+              onBackupExported={markBackupExported}
               onRestoreData={handleRestoreData}
             />
           )}

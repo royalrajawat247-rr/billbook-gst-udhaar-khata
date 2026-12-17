@@ -36,6 +36,7 @@ import {
 import { usePWAInstall } from '../hooks/usePWAInstall';
 import { SUPPORT_EMAIL } from '../constants/ecosystem';
 import { EcosystemBoxes } from './EcosystemBoxes';
+import { DEFAULT_OVERDUE_CREDIT_THRESHOLD, resolveOverdueCreditThreshold } from '../utils/khata';
 
 interface SettingsTabProps {
   shop: ShopProfile;
@@ -53,6 +54,7 @@ interface SettingsTabProps {
   onUpdateShop: (shop: ShopProfile) => void;
   onToggleHaptic: () => void;
   onToggleLanguage: () => void;
+  onBackupExported?: () => void;
   onRestoreData: (data: {
     shop?: ShopProfile;
     bills?: Bill[];
@@ -83,6 +85,7 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
   onUpdateShop,
   onToggleHaptic,
   onToggleLanguage,
+  onBackupExported,
   onRestoreData,
 }) => {
   const isHi = lang === 'hi';
@@ -97,6 +100,10 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
   const [gstin, setGstin] = useState(shop.gstin || '');
   const [invoicePrefix, setInvoicePrefix] = useState(shop.invoicePrefix || '');
   const [upiId, setUpiId] = useState(shop.upiId || '');
+  const [termsAndConditions, setTermsAndConditions] = useState(shop.termsAndConditions || '');
+  const [overdueCreditThreshold, setOverdueCreditThreshold] = useState(
+    String(resolveOverdueCreditThreshold(shop.overdueCreditThreshold))
+  );
   const [savedSuccess, setSavedSuccess] = useState(false);
 
   // Email Copy State
@@ -112,6 +119,13 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
 
   const handleSaveProfile = (e: React.FormEvent) => {
     e.preventDefault();
+    const parsedThreshold = parseFloat(overdueCreditThreshold);
+    const cleanThreshold = resolveOverdueCreditThreshold(
+      Number.isFinite(parsedThreshold) && parsedThreshold >= 0
+        ? parsedThreshold
+        : DEFAULT_OVERDUE_CREDIT_THRESHOLD
+    );
+    setOverdueCreditThreshold(String(cleanThreshold));
     onUpdateShop({
       shopName: shopName.trim(),
       ownerName: ownerName.trim(),
@@ -120,6 +134,8 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
       gstin: gstin.trim().toUpperCase(),
       invoicePrefix: invoicePrefix.trim(),
       upiId: upiId.trim(),
+      termsAndConditions: termsAndConditions.trim(),
+      overdueCreditThreshold: cleanThreshold,
     });
     setSavedSuccess(true);
     setTimeout(() => setSavedSuccess(false), 2500);
@@ -139,6 +155,8 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
         gstin,
         invoicePrefix,
         upiId,
+        termsAndConditions,
+        overdueCreditThreshold: resolveOverdueCreditThreshold(parseFloat(overdueCreditThreshold)),
       },
       bills,
       customers,
@@ -158,6 +176,7 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
     a.download = `rr_khata_backup_${new Date().toISOString().split('T')[0]}.json`;
     a.click();
     URL.revokeObjectURL(url);
+    onBackupExported?.();
     setBackupFeedback(isHi ? 'बैकअप JSON डाउनलोड हो गया' : 'Backup JSON downloaded');
     setTimeout(() => setBackupFeedback(null), 3000);
   };
@@ -186,6 +205,10 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
           setGstin(parsed.shop.gstin || '');
           setInvoicePrefix(parsed.shop.invoicePrefix || '');
           setUpiId(parsed.shop.upiId || '');
+          setTermsAndConditions(parsed.shop.termsAndConditions || '');
+          setOverdueCreditThreshold(
+            String(resolveOverdueCreditThreshold(parsed.shop.overdueCreditThreshold))
+          );
         }
         setBackupFeedback(isHi ? 'बैकअप सफलतापूर्वक पुनर्स्थापित हुआ!' : 'Data restored successfully!');
         setTimeout(() => setBackupFeedback(null), 3500);
@@ -439,17 +462,57 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
               </div>
             </div>
 
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+              <div>
+                <label className="text-[10px] sm:text-[11px] text-cyan-300 font-semibold block mb-1 flex items-center justify-between">
+                  <span>{isHi ? 'व्यापारी UPI ID (QR हेतु)' : 'Merchant UPI ID (For QR)'}</span>
+                  <span className="text-[9px] text-zinc-500 font-normal">GPay / PhonePe / Paytm</span>
+                </label>
+                <input
+                  type="text"
+                  value={upiId}
+                  onChange={(e) => setUpiId(e.target.value)}
+                  placeholder="yourname@upi"
+                  className="w-full h-9 px-3 rounded-xl bg-zinc-950/80 border border-cyan-500/50 text-xs text-cyan-300 font-mono placeholder-zinc-500 focus:outline-none focus:border-cyan-400"
+                />
+              </div>
+
+              <div>
+                <label className="text-[10px] sm:text-[11px] text-rose-300 font-semibold block mb-1 flex items-center justify-between">
+                  <span>
+                    {isHi ? 'अतिदेय उधार अलर्ट सीमा (₹)' : 'Overdue Credit Threshold (₹)'}
+                  </span>
+                  <span className="text-[9px] text-zinc-500 font-normal">
+                    {isHi ? 'डिफ़ॉल्ट ₹2,000' : 'Default ₹2,000'}
+                  </span>
+                </label>
+                <input
+                  type="number"
+                  min={0}
+                  step="100"
+                  value={overdueCreditThreshold}
+                  onChange={(e) => setOverdueCreditThreshold(e.target.value)}
+                  placeholder="2000"
+                  aria-label={isHi ? 'अतिदेय उधार अलर्ट सीमा' : 'Overdue credit threshold'}
+                  className="w-full h-9 px-3 rounded-xl bg-zinc-950/80 border border-rose-500/40 text-xs text-rose-200 font-mono placeholder-zinc-500 focus:outline-none focus:border-rose-400"
+                />
+              </div>
+            </div>
+
             <div>
-              <label className="text-[10px] sm:text-[11px] text-cyan-300 font-semibold block mb-1 flex items-center justify-between">
-                <span>{isHi ? 'व्यापारी UPI ID (QR हेतु)' : 'Merchant UPI ID (For QR)'}</span>
-                <span className="text-[9px] text-zinc-500 font-normal">GPay / PhonePe / Paytm</span>
+              <label className="text-[10px] sm:text-[11px] text-zinc-400 block mb-1">
+                {isHi ? 'बिल शर्तें व नियम (वैकल्पिक — हर बिल पर छपेगा)' : 'Invoice Terms & Conditions (Optional — Printed on Bills)'}
               </label>
-              <input
-                type="text"
-                value={upiId}
-                onChange={(e) => setUpiId(e.target.value)}
-                placeholder="yourname@upi"
-                className="w-full h-9 px-3 rounded-xl bg-zinc-950/80 border border-cyan-500/50 text-xs text-cyan-300 font-mono placeholder-zinc-500 focus:outline-none focus:border-cyan-400"
+              <textarea
+                rows={2}
+                value={termsAndConditions}
+                onChange={(e) => setTermsAndConditions(e.target.value)}
+                placeholder={
+                  isHi
+                    ? 'जैसे: 1. बिका हुआ माल वापस नहीं होगा। 2. भुगतान देय तिथि तक करें।'
+                    : 'e.g. 1. Goods once sold will not be returned. 2. Subject to local jurisdiction.'
+                }
+                className="w-full p-2.5 rounded-xl bg-zinc-950/80 border border-zinc-700/80 text-xs text-white placeholder-zinc-500 focus:outline-none focus:border-cyan-400"
               />
             </div>
           </div>

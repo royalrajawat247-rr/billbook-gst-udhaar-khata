@@ -1,21 +1,38 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { calculateBillSummary, calculateItemAmount, generateInvoiceNumber, buildUPIPayUrl, buildWhatsAppBillMessage, getWhatsAppShareUrl } from './billing';
-import { calculateCustomerBalance, calculateKhataSummary, buildKhataReminderMessage, buildKhataSmsReminderMessage, getKhataSmsUrl } from './khata';
+import {
+  calculateCustomerBalance,
+  calculateKhataSummary,
+  buildKhataReminderMessage,
+  buildKhataSmsReminderMessage,
+  getKhataSmsUrl,
+  parseCustomerTags,
+  extractCustomerFilterOptions,
+  filterKhataCustomers,
+  DEFAULT_OVERDUE_CREDIT_THRESHOLD,
+  resolveOverdueCreditThreshold,
+  evaluateCustomerCreditBadge,
+} from './khata';
 import { parseVoiceTranscript } from './voiceParser';
 import { computeAnalytics } from './analytics';
 import {
+  BACKUP_REMINDER_INTERVAL_MS,
   buildLedgerCsv,
   calculateComboComparison,
   calculateLooseWeightPrice,
   calculateMarginMarkup,
   calculateSplitPayment,
   calculateVyajOrEmi,
+  computeNetProfitSummary,
   computeTodayGallaSummary,
   deductInventoryForBill,
+  filterCatalogSuggestions,
   getDueStatus,
+  isDailyBackupDue,
+  normalizeExpenseCategory,
 } from './businessTools';
-import { Bill, BillItem, CashbookEntry, CatalogItem, Customer, KhataTransaction } from '../types';
+import { Bill, BillItem, CashbookEntry, CatalogItem, Customer, ExpenseEntry, KhataTransaction } from '../types';
 import { getCustomerInitials, isValidPhotoDataUrl } from './photoUtils';
 import {
   buildMonthlyGstCsv,
@@ -442,4 +459,237 @@ test('Tilt 3D: computes centered, edge-clamped (-6deg to 6deg), and zero-rect ti
 
   const emptyRect = computeTiltAngles(10, 10, { left: 0, top: 0, width: 0, height: 0 });
   assert.deepEqual(emptyRect, { rotateX: 0, rotateY: 0, glareX: 50, glareY: 50 });
+});
+
+test('Catalog Autocomplete: suggests matching saved items starting at 1 char with prefix priority', () => {
+  const catalog: CatalogItem[] = [
+    { id: '1', name: 'Wheat Flour', unit: 'kg', rate: 40, gstRate: 0, stockQty: 20, minThreshold: 5 },
+    { id: '2', name: 'Basmati Rice', unit: 'kg', rate: 120, gstRate: 5, stockQty: 15, minThreshold: 4 },
+    { id: '3', name: 'Brown Sugar', unit: 'kg', rate: 65, gstRate: 5, stockQty: 12, minThreshold: 3 },
+  ];
+
+  assert.deepEqual(filterCatalogSuggestions(catalog, ''), []);
+  const matchesB = filterCatalogSuggestions(catalog, 'b');
+  assert.equal(matchesB.length, 2);
+  assert.equal(matchesB[0].name, 'Basmati Rice');
+
+  const matchesRice = filterCatalogSuggestions(catalog, 'rice');
+  assert.equal(matchesRice.length, 1);
+  assert.equal(matchesRice[0].rate, 120);
+  assert.equal(matchesRice[0].gstRate, 5);
+});
+
+test('Net Profit & Daily Backup: computes Collected Sales - Expenses and 24h backup due threshold', () => {
+  const bills: Bill[] = [
+    { id: 'b1', invoiceNumber: 'INV-1', date: '2026-12-17', customerName: 'A', customerPhone: '', items: [], subtotal: 1000, discountTotal: 0, taxType: 'NONE', taxRate: 0, cgst: 0, sgst: 0, igst: 0, totalAmount: 1000, paymentStatus: 'UPI', createdAt: 1 },
+    { id: 'b2', invoiceNumber: 'INV-2', date: '2026-12-17', customerName: 'B', customerPhone: '', items: [], subtotal: 600, discountTotal: 0, taxType: 'NONE', taxRate: 0, cgst: 0, sgst: 0, igst: 0, totalAmount: 600, paidAmount: 250, paymentStatus: 'Credit', createdAt: 2 },
+  ];
+  const expenses: ExpenseEntry[] = [
+    { id: 'e1', category: 'Rent', amount: 400, note: 'Rent', date: '2026-12-17', createdAt: 1 },
+    { id: 'e2', category: 'Stock', amount: 150, note: 'Stock', date: '2026-12-17', createdAt: 2 },
+  ];
+
+  const profit = computeNetProfitSummary(bills, expenses);
+  assert.equal(profit.collectedSales, 1250);
+  assert.equal(profit.totalExpenses, 550);
+  assert.equal(profit.netProfit, 700);
+  assert.equal(normalizeExpenseCategory('Stock'), 'Stock Purchase');
+  assert.equal(normalizeExpenseCategory('Fuel'), 'Other');
+
+  const now = 1_700_000_000_000;
+  assert.equal(isDailyBackupDue(false, null, now), false);
+  assert.equal(isDailyBackupDue(true, null, now), true);
+  assert.equal(isDailyBackupDue(true, now - BACKUP_REMINDER_INTERVAL_MS + 60_000, now), false);
+  assert.equal(isDailyBackupDue(true, now - BACKUP_REMINDER_INTERVAL_MS - 1_000, now), true);
+});
+
+test('Khata Tagging & Categorization: parses tags and filters customers by business type, location, and tags', () => {
+  assert.deepEqual(parseCustomerTags(' VIP, monthly bill , vip, Cash Only '), [
+    'VIP',
+    'monthly bill',
+    'Cash Only',
+  ]);
+
+  const customers: Customer[] = [
+    {
+      id: 'c1',
+      name: 'Gupta Kirana',
+      phone: '9876543210',
+      businessType: 'Wholesale / Thok',
+      location: 'Main Market',
+      tags: ['VIP', 'Monthly Bill'],
+      runningBalance: 1500,
+      lastTransactionAt: 1,
+      createdAt: 1,
+    },
+    {
+      id: 'c2',
+      name: 'Sharma Hardware',
+      phone: '9123456780',
+      businessType: 'Contractor',
+      location: 'Station Road',
+      tags: ['Priority'],
+      runningBalance: 0,
+      lastTransactionAt: 2,
+      createdAt: 2,
+    },
+  ];
+
+  const opts = extractCustomerFilterOptions(customers);
+  assert.deepEqual(opts.businessTypes, ['Contractor', 'Wholesale / Thok']);
+  assert.deepEqual(opts.locations, ['Main Market', 'Station Road']);
+  assert.deepEqual(opts.tags, ['Monthly Bill', 'Priority', 'VIP']);
+
+  assert.equal(
+    filterKhataCustomers(customers, { businessTypeFilter: 'Wholesale / Thok' }).length,
+    1
+  );
+  assert.equal(
+    filterKhataCustomers(customers, { locationFilter: 'Station Road' })[0].name,
+    'Sharma Hardware'
+  );
+  assert.equal(
+    filterKhataCustomers(customers, { tagFilter: 'vip' })[0].id,
+    'c1'
+  );
+  assert.equal(
+    filterKhataCustomers(customers, { searchQuery: 'Main Market' })[0].id,
+    'c1'
+  );
+});
+
+test('Overdue Credit Threshold: evaluates subtle pulse triggers strictly above threshold unless future/today promise set', () => {
+  const today = '2026-12-17';
+
+  assert.equal(resolveOverdueCreditThreshold(undefined), DEFAULT_OVERDUE_CREDIT_THRESHOLD);
+  assert.equal(resolveOverdueCreditThreshold(-100), DEFAULT_OVERDUE_CREDIT_THRESHOLD);
+  assert.equal(resolveOverdueCreditThreshold(5000), 5000);
+
+  // At exact threshold -> does NOT exceed -> no pulse
+  const exactAtThreshold = evaluateCustomerCreditBadge(
+    { runningBalance: 2000, dueDate: '2026-12-10' },
+    undefined,
+    today
+  );
+  assert.equal(exactAtThreshold.exceedsThreshold, false);
+  assert.equal(exactAtThreshold.shouldPulse, false);
+
+  // Above threshold with overdue due date -> pulses
+  const overdueAbove = evaluateCustomerCreditBadge(
+    { runningBalance: 2500, dueDate: '2026-12-16' },
+    undefined,
+    today
+  );
+  assert.equal(overdueAbove.exceedsThreshold, true);
+  assert.equal(overdueAbove.isOverdueDate, true);
+  assert.equal(overdueAbove.shouldPulse, true);
+
+  // Above threshold with no due date set -> pulses
+  const unscheduledAbove = evaluateCustomerCreditBadge(
+    { runningBalance: 3500 },
+    undefined,
+    today
+  );
+  assert.equal(unscheduledAbove.exceedsThreshold, true);
+  assert.equal(unscheduledAbove.isOverdueDate, false);
+  assert.equal(unscheduledAbove.shouldPulse, true);
+
+  // Above threshold with upcoming or today due date -> does NOT pulse yet
+  const futureDue = evaluateCustomerCreditBadge(
+    { runningBalance: 5000, dueDate: '2026-12-20' },
+    undefined,
+    today
+  );
+  assert.equal(futureDue.exceedsThreshold, true);
+  assert.equal(futureDue.shouldPulse, false);
+
+  const dueToday = evaluateCustomerCreditBadge(
+    { runningBalance: 5000, dueDate: today },
+    undefined,
+    today
+  );
+  assert.equal(dueToday.shouldPulse, false);
+
+  // Custom threshold works properly & negative/zero balances never pulse
+  const customThresholdOk = evaluateCustomerCreditBadge(
+    { runningBalance: 4500, dueDate: '2026-12-10' },
+    5000,
+    today
+  );
+  assert.equal(customThresholdOk.shouldPulse, false);
+
+  const customThresholdExceeded = evaluateCustomerCreditBadge(
+    { runningBalance: 5500, dueDate: '2026-12-10' },
+    5000,
+    today
+  );
+  assert.equal(customThresholdExceeded.shouldPulse, true);
+
+  assert.equal(
+    evaluateCustomerCreditBadge({ runningBalance: -3000 }, 1000, today).shouldPulse,
+    false
+  );
+  assert.equal(
+    evaluateCustomerCreditBadge({ runningBalance: 0 }, 1000, today).shouldPulse,
+    false
+  );
+});
+
+test('Khata Overdue Only Filter: isolates strictly customers past their due dates with positive balance', () => {
+  const today = '2026-12-17';
+  const customers: Customer[] = [
+    {
+      id: 'o1',
+      name: 'Overdue Customer',
+      phone: '9000000001',
+      dueDate: '2026-12-10',
+      runningBalance: 1200,
+      lastTransactionAt: 1,
+      createdAt: 1,
+    },
+    {
+      id: 'o2',
+      name: 'Due Today Customer',
+      phone: '9000000002',
+      dueDate: '2026-12-17',
+      runningBalance: 3000,
+      lastTransactionAt: 2,
+      createdAt: 2,
+    },
+    {
+      id: 'o3',
+      name: 'Upcoming Customer',
+      phone: '9000000003',
+      dueDate: '2026-12-25',
+      runningBalance: 5000,
+      lastTransactionAt: 3,
+      createdAt: 3,
+    },
+    {
+      id: 'o4',
+      name: 'Settled Past Date',
+      phone: '9000000004',
+      dueDate: '2026-12-01',
+      runningBalance: 0,
+      lastTransactionAt: 4,
+      createdAt: 4,
+    },
+    {
+      id: 'o5',
+      name: 'No Due Date',
+      phone: '9000000005',
+      runningBalance: 4000,
+      lastTransactionAt: 5,
+      createdAt: 5,
+    },
+  ];
+
+  const overdueOnly = filterKhataCustomers(customers, {
+    balanceFilter: 'OVERDUE',
+    todayDate: today,
+  });
+  assert.deepEqual(
+    overdueOnly.map((c) => c.id),
+    ['o1']
+  );
 });

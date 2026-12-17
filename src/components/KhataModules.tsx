@@ -27,7 +27,7 @@ import {
 } from '../types';
 import { formatINR } from '../utils/billing';
 import { buildLedgerCsv, getDueStatus } from '../utils/businessTools';
-import { getKhataSmsUrl } from '../utils/khata';
+import { evaluateCustomerCreditBadge, getKhataSmsUrl } from '../utils/khata';
 
 interface KhataModulesProps {
   customers: Customer[];
@@ -55,6 +55,7 @@ interface KhataModulesProps {
   onDeleteSupplier: (supplierId: string) => void;
   onAddCashbookEntry: (entry: Omit<CashbookEntry, 'id' | 'createdAt'>) => void;
   onDeleteCashbookEntry: (entryId: string) => void;
+  onBackupExported?: () => void;
 }
 
 export const KhataModules: React.FC<KhataModulesProps> = ({
@@ -72,6 +73,7 @@ export const KhataModules: React.FC<KhataModulesProps> = ({
   onDeleteSupplier,
   onAddCashbookEntry,
   onDeleteCashbookEntry,
+  onBackupExported,
 }) => {
   const isHi = lang === 'hi';
   const today = new Date().toISOString().split('T')[0];
@@ -213,6 +215,7 @@ export const KhataModules: React.FC<KhataModulesProps> = ({
     a.download = `billbook_khata_statement_${today}.csv`;
     a.click();
     URL.revokeObjectURL(url);
+    onBackupExported?.();
   };
 
   const handlePrintStatement = () => {
@@ -310,6 +313,7 @@ export const KhataModules: React.FC<KhataModulesProps> = ({
           ) : (
             dueFilteredCustomers.map((c) => {
               const st = getDueStatus(c.dueDate, c.runningBalance, today);
+              const badge = evaluateCustomerCreditBadge(c, shop.overdueCreditThreshold, today);
               return (
                 <div
                   key={c.id}
@@ -342,7 +346,14 @@ export const KhataModules: React.FC<KhataModulesProps> = ({
                   </div>
 
                   <div className="flex items-center gap-2">
-                    <span className="text-xs font-black text-emerald-400 font-mono">
+                    <span
+                      data-due-credit-badge={badge.shouldPulse ? 'overdue-pulse' : 'normal'}
+                      className={`text-xs font-black font-mono tabular-nums px-2 py-0.5 rounded-lg border ${
+                        badge.shouldPulse
+                          ? 'bg-rose-500/15 border-rose-500/50 text-rose-300 credit-badge-overdue-pulse'
+                          : 'bg-emerald-500/10 border-emerald-500/25 text-emerald-400'
+                      }`}
+                    >
                       {formatINR(c.runningBalance)}
                     </span>
                     <button
@@ -354,18 +365,14 @@ export const KhataModules: React.FC<KhataModulesProps> = ({
                     >
                       <Send width={16} height={16} className="w-3.5 h-3.5" />
                     </button>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        const url = getKhataSmsUrl(c.phone, c.name, c.runningBalance, shop, lang);
-                        window.location.href = url;
-                      }}
-                      className="p-1.5 rounded-lg bg-cyan-600/25 hover:bg-cyan-600/40 text-cyan-300 border border-cyan-500/30 transition active:scale-95"
+                    <a
+                      href={getKhataSmsUrl(c.phone, c.name, c.runningBalance, shop, lang)}
+                      className="p-1.5 rounded-lg bg-cyan-600/25 hover:bg-cyan-600/40 text-cyan-300 border border-cyan-500/30 transition active:scale-95 inline-flex items-center justify-center"
                       title={isHi ? 'SMS रिमाइंडर भेजें' : 'Send SMS Reminder'}
                       aria-label={`Send due SMS reminder to ${c.name}`}
                     >
                       <Smartphone width={16} height={16} className="w-3.5 h-3.5" />
-                    </button>
+                    </a>
                   </div>
                 </div>
               );
