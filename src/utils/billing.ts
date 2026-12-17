@@ -104,21 +104,47 @@ export function buildWhatsAppBillMessage(
   const shopTitle = shop.shopName ? `*${shop.shopName}*` : '*BillBook Store*';
   const header = isHi ? `🧾 ${shopTitle} - बिल रसीद` : `🧾 ${shopTitle} - Invoice Receipt`;
   const gstLine = shop.gstin ? `GSTIN: ${shop.gstin}` : '';
+  const shopMeta = [
+    gstLine,
+    shop.phone ? (isHi ? `फ़ोन: ${shop.phone}` : `Phone: ${shop.phone}`) : '',
+    shop.address ? (isHi ? `पता: ${shop.address}` : `Address: ${shop.address}`) : '',
+  ]
+    .filter(Boolean)
+    .join(' • ');
+
+  const divider = '──────────────────────────';
+
   const invInfo = isHi
     ? `बिल नं: *${bill.invoiceNumber}*\nदिनांक: ${bill.date}`
     : `Invoice No: *${bill.invoiceNumber}*\nDate: ${bill.date}`;
+
   const custInfo = bill.customerName
     ? isHi
-      ? `ग्राहक: ${bill.customerName}`
-      : `Customer: ${bill.customerName}`
+      ? `ग्राहक: ${bill.customerName}${bill.customerPhone ? ` (${bill.customerPhone})` : ''}`
+      : `Customer: ${bill.customerName}${bill.customerPhone ? ` (${bill.customerPhone})` : ''}`
     : '';
 
+  const itemHeader = isHi ? '📋 सामान विवरण (Items):' : '📋 Items:';
   const itemLines = bill.items
     .map((item, idx) => {
       const disc = item.discountPercent ? ` (-${item.discountPercent}%)` : '';
       return `${idx + 1}. ${item.name} (${item.qty} × ₹${item.rate}${disc}) = *₹${item.amount}*`;
     })
     .join('\n');
+
+  const subtotalLine =
+    bill.discountTotal > 0 || (bill.taxType !== 'NONE' && bill.taxRate > 0)
+      ? isHi
+        ? `कुल योग (Subtotal): ₹${bill.subtotal}`
+        : `Subtotal: ₹${bill.subtotal}`
+      : '';
+
+  const discountLine =
+    bill.discountTotal > 0
+      ? isHi
+        ? `छूट (Discount): -₹${bill.discountTotal}`
+        : `Discount: -₹${bill.discountTotal}`
+      : '';
 
   const taxDetails =
     bill.taxType === 'GST' && bill.taxRate > 0
@@ -131,8 +157,12 @@ export function buildWhatsAppBillMessage(
     ? `कुल राशि (Total): *${formatINR(bill.totalAmount)}*`
     : `Grand Total: *${formatINR(bill.totalAmount)}*`;
 
-  const paidNow = bill.paymentStatus === 'Credit' ? Math.min(bill.totalAmount, Math.max(0, bill.paidAmount || 0)) : 0;
-  const remainingDue = bill.paymentStatus === 'Credit' ? Math.max(0, bill.totalAmount - paidNow) : 0;
+  const paidNow =
+    bill.paymentStatus === 'Credit'
+      ? Math.min(bill.totalAmount, Math.max(0, bill.paidAmount || 0))
+      : 0;
+  const remainingDue =
+    bill.paymentStatus === 'Credit' ? Math.max(0, bill.totalAmount - paidNow) : 0;
 
   const creditBreakdown =
     bill.paymentStatus === 'Credit'
@@ -145,7 +175,11 @@ export function buildWhatsAppBillMessage(
           isHi
             ? `शेष बकाया (Balance Due): *${formatINR(remainingDue)}*`
             : `Balance Due: *${formatINR(remainingDue)}*`,
-          bill.dueDate ? (isHi ? `देय तिथि (Due Date): *${bill.dueDate}*` : `Due Date: *${bill.dueDate}*`) : '',
+          bill.dueDate
+            ? isHi
+              ? `देय तिथि (Due Date): *${bill.dueDate}*`
+              : `Due Date: *${bill.dueDate}*`
+            : '',
         ]
           .filter(Boolean)
           .join('\n')
@@ -157,18 +191,79 @@ export function buildWhatsAppBillMessage(
 
   let upiPrompt = '';
   if (shop.upiId && (bill.paymentStatus === 'Credit' || bill.paymentStatus === 'UPI')) {
-    const upiPayAmount = bill.paymentStatus === 'Credit' && remainingDue > 0 ? remainingDue : bill.totalAmount;
-    const upiLink = buildUPIPayUrl(shop.upiId, shop.shopName || 'Shop', upiPayAmount, bill.invoiceNumber);
+    const upiPayAmount =
+      bill.paymentStatus === 'Credit' && remainingDue > 0 ? remainingDue : bill.totalAmount;
+    const upiLink = buildUPIPayUrl(
+      shop.upiId,
+      shop.shopName || 'Shop',
+      upiPayAmount,
+      bill.invoiceNumber
+    );
     upiPrompt = isHi
       ? `\n\n📲 UPI द्वारा भुगतान करें:\nUPI ID: *${shop.upiId}*\nपेमेंट लिंक: ${upiLink}`
       : `\n\n📲 Pay via UPI:\nUPI ID: *${shop.upiId}*\nPayment Link: ${upiLink}`;
   }
 
   const footer = isHi
-    ? '\n\n🙏 हमारे साथ व्यापार करने के लिए धन्यवाद!'
-    : '\n\n🙏 Thank you for doing business with us!';
+    ? '\n\n🙏 हमारे साथ व्यापार करने के लिए धन्यवाद!\n_बिलबुक (BillBook: GST & Udhaar Khata) द्वारा निर्मित_'
+    : '\n\n🙏 Thank you for doing business with us!\n_Generated via BillBook: GST & Udhaar Khata_';
 
-  return [header, gstLine, invInfo, custInfo, '\n📋 Items:\n' + itemLines, taxDetails, totalLine, creditBreakdown, statusText, upiPrompt, footer]
+  return [
+    header,
+    shopMeta,
+    divider,
+    invInfo,
+    custInfo,
+    divider,
+    itemHeader,
+    itemLines,
+    divider,
+    subtotalLine,
+    discountLine,
+    taxDetails,
+    totalLine,
+    creditBreakdown,
+    statusText,
+    upiPrompt,
+    footer,
+  ]
     .filter(Boolean)
     .join('\n');
 }
+
+/**
+ * Builds direct WhatsApp URL with prefilled recipient and bill summary
+ */
+export function getWhatsAppShareUrl(
+  bill: Bill,
+  shop: ShopProfile,
+  lang: Language = 'en'
+): string {
+  const text = buildWhatsAppBillMessage(bill, shop, lang);
+  const cleanPhone = (bill.customerPhone || '').replace(/\D/g, '');
+  const phoneParam = cleanPhone.length === 10 ? `91${cleanPhone}` : cleanPhone;
+  return phoneParam
+    ? `https://api.whatsapp.com/send?phone=${phoneParam}&text=${encodeURIComponent(text)}`
+    : `https://api.whatsapp.com/send?text=${encodeURIComponent(text)}`;
+}
+
+/**
+ * Copies formatted bill summary to clipboard
+ */
+export async function copyBillSummaryToClipboard(
+  bill: Bill,
+  shop: ShopProfile,
+  lang: Language = 'en'
+): Promise<boolean> {
+  const text = buildWhatsAppBillMessage(bill, shop, lang);
+  if (navigator?.clipboard?.writeText) {
+    try {
+      await navigator.clipboard.writeText(text);
+      return true;
+    } catch {
+      return false;
+    }
+  }
+  return false;
+}
+

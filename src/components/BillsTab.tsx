@@ -10,6 +10,8 @@ import {
   TrendingUp,
   Wallet,
   Clock,
+  Share2,
+  Check,
 } from 'lucide-react';
 import {
   Bill,
@@ -24,8 +26,10 @@ import {
 import {
   calculateBillSummary,
   calculateItemAmount,
+  copyBillSummaryToClipboard,
   formatINR,
   generateInvoiceNumber,
+  getWhatsAppShareUrl,
 } from '../utils/billing';
 import { AnimatedCounter } from './AnimatedCounter';
 
@@ -184,6 +188,69 @@ export const BillsTab: React.FC<BillsTabProps> = ({
 
     const isCredit = paymentStatus === 'Credit';
     onSaveBill(newBill, isCredit);
+
+    // Reset Form
+    setCustomerName('');
+    setCustomerPhone('');
+    setCashAmount(0);
+    setUpiAmount(0);
+    setPartialPaid(0);
+    setCreditDueDate('');
+    setItems([{ id: Date.now().toString(), name: '', qty: 1, rate: 0, discountPercent: 0, amount: 0 }]);
+  };
+
+  const [sharedBillId, setSharedBillId] = useState<string | null>(null);
+
+  const handleShareWhatsApp = async (b: Bill) => {
+    await copyBillSummaryToClipboard(b, shop, lang);
+    setSharedBillId(b.id);
+    setTimeout(() => setSharedBillId(null), 2000);
+    const url = getWhatsAppShareUrl(b, shop, lang);
+    window.open(url, '_blank');
+  };
+
+  const handleSubmitAndShare = (e?: React.FormEvent) => {
+    if (e) e.preventDefault();
+    const validItems = items.filter((i) => i.name.trim() && i.rate > 0);
+    if (validItems.length === 0) {
+      setFormError(
+        isHi
+          ? 'कम से कम एक वैध आइटम और दर भरें'
+          : 'Please add at least one item with a valid rate'
+      );
+      return;
+    }
+
+    const cleanPaidNow = partialPaid > 0 ? Math.min(billSummary.totalAmount, partialPaid) : 0;
+    const newBill: Bill = {
+      id: 'bill_' + Date.now().toString(),
+      invoiceNumber: generateInvoiceNumber(bills.length, shop.invoicePrefix),
+      date: new Date().toISOString().split('T')[0],
+      customerName: customerName.trim() || (isHi ? 'नकद ग्राहक' : 'Cash Customer'),
+      customerPhone: customerPhone.trim(),
+      items: validItems,
+      subtotal: billSummary.subtotal,
+      discountTotal: billSummary.discountTotal,
+      taxType,
+      taxRate: taxType === 'NONE' ? 0 : taxRate,
+      cgst: billSummary.cgst,
+      sgst: billSummary.sgst,
+      igst: billSummary.igst,
+      totalAmount: billSummary.totalAmount,
+      paymentStatus,
+      cashAmount: paymentStatus === 'Split' ? cashAmount : undefined,
+      upiAmount: paymentStatus === 'Split' ? upiAmount : undefined,
+      paidAmount: cleanPaidNow && cleanPaidNow > 0 ? cleanPaidNow : undefined,
+      dueDate: paymentStatus === 'Credit' && creditDueDate ? creditDueDate : undefined,
+      createdAt: Date.now(),
+    };
+
+    const isCredit = paymentStatus === 'Credit';
+    onSaveBill(newBill, isCredit);
+
+    // Launch WhatsApp directly
+    const url = getWhatsAppShareUrl(newBill, shop, lang);
+    window.open(url, '_blank');
 
     // Reset Form
     setCustomerName('');
@@ -735,8 +802,18 @@ export const BillsTab: React.FC<BillsTabProps> = ({
               )}
 
               <button
+                type="button"
+                onClick={handleSubmitAndShare}
+                className="btn-3d-pill h-9 px-3 bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-xs flex items-center gap-1.5"
+                title={isHi ? 'सेव करें व तुरंत व्हाट्सएप पर भेजें' : 'Save & One-Tap WhatsApp Share'}
+              >
+                <Share2 width={16} height={16} className="w-3.5 h-3.5" />
+                <span>{isHi ? 'सेव व व्हाट्सएप' : 'Save & WhatsApp'}</span>
+              </button>
+
+              <button
                 type="submit"
-                className="btn-3d-pill h-9 px-5 bg-gradient-to-r from-cyan-500 to-blue-600 hover:from-cyan-400 hover:to-blue-500 text-white font-bold text-xs"
+                className="btn-3d-pill h-9 px-4 bg-gradient-to-r from-cyan-500 to-blue-600 hover:from-cyan-400 hover:to-blue-500 text-white font-bold text-xs"
               >
                 {isHi ? 'बिल सेव करें' : 'Save Invoice'}
               </button>
@@ -861,6 +938,21 @@ export const BillsTab: React.FC<BillsTabProps> = ({
                         <QrCode width={16} height={16} className="w-3.5 h-3.5" />
                       </button>
                     )}
+
+                    {/* One-Tap WhatsApp Share */}
+                    <button
+                      type="button"
+                      onClick={() => handleShareWhatsApp(b)}
+                      className="p-1.5 rounded-lg bg-emerald-500/15 hover:bg-emerald-500/25 text-emerald-400 border border-emerald-500/35 transition active:scale-95 flex items-center justify-center"
+                      title={isHi ? 'व्हाट्सएप पर बिल भेजें' : 'Share on WhatsApp'}
+                      aria-label={`Share ${b.invoiceNumber} on WhatsApp`}
+                    >
+                      {sharedBillId === b.id ? (
+                        <Check width={16} height={16} className="w-3.5 h-3.5 text-emerald-300" />
+                      ) : (
+                        <Share2 width={16} height={16} className="w-3.5 h-3.5" />
+                      )}
+                    </button>
 
                     {/* Print & Share */}
                     <button

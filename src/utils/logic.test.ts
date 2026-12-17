@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { calculateBillSummary, calculateItemAmount, generateInvoiceNumber, buildUPIPayUrl, buildWhatsAppBillMessage } from './billing';
+import { calculateBillSummary, calculateItemAmount, generateInvoiceNumber, buildUPIPayUrl, buildWhatsAppBillMessage, getWhatsAppShareUrl } from './billing';
 import { calculateCustomerBalance, calculateKhataSummary, buildKhataReminderMessage } from './khata';
 import { parseVoiceTranscript } from './voiceParser';
 import { computeAnalytics } from './analytics';
@@ -102,6 +102,10 @@ test('Billing: builds WhatsApp bill message with partial paid & balance due deta
   assert.ok(msg.includes('Balance Due:'));
   assert.ok(msg.includes('Due Date: *2026-12-25*'));
   assert.ok(msg.includes('am=300.00'));
+  assert.ok(msg.includes('──────────────────────────'));
+
+  const shareUrl = getWhatsAppShareUrl(bill, shop, 'en');
+  assert.match(shareUrl, /^https:\/\/api\.whatsapp\.com\/send\?phone=919876543210&text=/);
 });
 
 test('Khata: calculates customer balance and dashboard', () => {

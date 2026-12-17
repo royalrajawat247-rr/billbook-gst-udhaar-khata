@@ -1,7 +1,12 @@
 import React, { useState } from 'react';
-import { X, Printer, Share2, FileText, Download } from 'lucide-react';
+import { X, Printer, Share2, FileText, Download, Copy, Check, MessageSquare } from 'lucide-react';
 import { Bill, Language, ShopProfile } from '../types';
-import { buildWhatsAppBillMessage, formatINR } from '../utils/billing';
+import {
+  buildWhatsAppBillMessage,
+  copyBillSummaryToClipboard,
+  formatINR,
+  getWhatsAppShareUrl,
+} from '../utils/billing';
 import { renderThermalReceiptToDataUrl } from '../utils/businessTools';
 
 interface PrintableReceiptModalProps {
@@ -20,6 +25,8 @@ export const PrintableReceiptModal: React.FC<PrintableReceiptModalProps> = ({
   lang,
 }) => {
   const [format, setFormat] = useState<'thermal58' | 'thermal80' | 'a4'>('thermal58');
+  const [showTextPreview, setShowTextPreview] = useState(false);
+  const [copiedSummary, setCopiedSummary] = useState(false);
   const isHi = lang === 'hi';
 
   if (!isOpen || !bill) return null;
@@ -39,14 +46,18 @@ export const PrintableReceiptModal: React.FC<PrintableReceiptModalProps> = ({
   };
 
   const handleWhatsAppShare = () => {
-    const text = buildWhatsAppBillMessage(bill, shop, lang);
-    const cleanPhone = (bill.customerPhone || '').replace(/\D/g, '');
-    const phoneParam = cleanPhone.length === 10 ? `91${cleanPhone}` : cleanPhone;
-    const url = phoneParam
-      ? `https://api.whatsapp.com/send?phone=${phoneParam}&text=${encodeURIComponent(text)}`
-      : `https://api.whatsapp.com/send?text=${encodeURIComponent(text)}`;
+    const url = getWhatsAppShareUrl(bill, shop, lang);
     window.open(url, '_blank');
   };
+
+  const handleCopySummary = async () => {
+    const ok = await copyBillSummaryToClipboard(bill, shop, lang);
+    if (ok) {
+      setCopiedSummary(true);
+      setTimeout(() => setCopiedSummary(false), 2000);
+    }
+  };
+
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-2 sm:p-4 bg-black/75 backdrop-blur-sm animate-fade-in no-print">
@@ -354,30 +365,96 @@ export const PrintableReceiptModal: React.FC<PrintableReceiptModalProps> = ({
           )}
         </div>
 
+        {/* Optional WhatsApp Formatted Text Summary Preview */}
+        {showTextPreview && (
+          <div className="mt-2.5 p-2.5 rounded-xl bg-zinc-950 border border-emerald-500/30 text-xs text-zinc-300 space-y-2">
+            <div className="flex items-center justify-between text-[11px] font-semibold text-emerald-400">
+              <span className="flex items-center gap-1.5">
+                <MessageSquare width={16} height={16} className="w-3.5 h-3.5" />
+                {isHi ? 'व्हाट्सएप टेक्स्ट सारांश' : 'WhatsApp Text Summary Preview'}
+              </span>
+              <button
+                type="button"
+                onClick={handleCopySummary}
+                className="px-2 py-0.5 rounded bg-zinc-800 hover:bg-zinc-700 text-zinc-200 text-[10px] flex items-center gap-1"
+              >
+                {copiedSummary ? (
+                  <>
+                    <Check width={16} height={16} className="w-3 h-3 text-emerald-400" />
+                    <span>{isHi ? 'कॉपी हुआ!' : 'Copied!'}</span>
+                  </>
+                ) : (
+                  <>
+                    <Copy width={16} height={16} className="w-3 h-3" />
+                    <span>{isHi ? 'कॉपी करें' : 'Copy'}</span>
+                  </>
+                )}
+              </button>
+            </div>
+            <pre className="p-2 rounded bg-zinc-900 border border-zinc-800 text-[10px] font-mono whitespace-pre-wrap text-zinc-300 max-h-40 overflow-y-auto select-all">
+              {buildWhatsAppBillMessage(bill, shop, lang)}
+            </pre>
+          </div>
+        )}
+
         {/* Action Buttons (no-print) */}
         <div className="pt-3 border-t border-zinc-800 flex flex-wrap gap-2">
           <button
             onClick={handleWhatsAppShare}
-            className="flex-1 py-2.5 px-3 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-xs flex items-center justify-center gap-1.5 shadow-lg shadow-emerald-600/20 transition active:scale-95"
+            className="flex-1 py-2.5 px-3 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-xs flex items-center justify-center gap-1.5 shadow-lg shadow-emerald-600/20 transition active:scale-95 whitespace-nowrap"
+            title={isHi ? 'व्हाट्सएप पर शेयर करें' : 'One-Tap WhatsApp Share'}
           >
             <Share2 width={16} height={16} className="w-4 h-4" />
-            {isHi ? 'व्हाट्सएप' : 'WhatsApp'}
+            <span>{isHi ? 'व्हाट्सएप भेजें' : 'WhatsApp Share'}</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={handleCopySummary}
+            className="py-2.5 px-3 rounded-xl bg-zinc-800 hover:bg-zinc-700 text-zinc-200 font-bold text-xs flex items-center justify-center gap-1.5 border border-zinc-700 transition active:scale-95 whitespace-nowrap"
+            title={isHi ? 'टेक्स्ट सारांश कॉपी करें' : 'Copy Text Summary'}
+          >
+            {copiedSummary ? (
+              <>
+                <Check width={16} height={16} className="w-4 h-4 text-emerald-400" />
+                <span>{isHi ? 'कॉपी हुआ' : 'Copied'}</span>
+              </>
+            ) : (
+              <>
+                <Copy width={16} height={16} className="w-4 h-4" />
+                <span>{isHi ? 'टेक्स्ट कॉपी' : 'Copy Text'}</span>
+              </>
+            )}
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setShowTextPreview(!showTextPreview)}
+            className={`py-2.5 px-3 rounded-xl font-bold text-xs flex items-center justify-center gap-1.5 border transition active:scale-95 whitespace-nowrap ${
+              showTextPreview
+                ? 'bg-emerald-500/20 text-emerald-300 border-emerald-500/40'
+                : 'bg-zinc-800 hover:bg-zinc-700 text-zinc-300 border-zinc-700'
+            }`}
+            title={isHi ? 'टेक्स्ट प्रीव्यू देखें' : 'Toggle Text Summary Preview'}
+          >
+            <MessageSquare width={16} height={16} className="w-4 h-4" />
+            <span className="hidden sm:inline">{isHi ? 'प्रीव्यू' : 'Preview'}</span>
           </button>
 
           <button
             onClick={handleDownloadPNG}
-            className="flex-1 py-2.5 px-3 rounded-xl bg-purple-600 hover:bg-purple-500 text-white font-bold text-xs flex items-center justify-center gap-1.5 shadow-lg shadow-purple-600/20 transition active:scale-95"
+            className="flex-1 py-2.5 px-3 rounded-xl bg-purple-600 hover:bg-purple-500 text-white font-bold text-xs flex items-center justify-center gap-1.5 shadow-lg shadow-purple-600/20 transition active:scale-95 whitespace-nowrap"
           >
             <Download width={16} height={16} className="w-4 h-4" />
-            {isHi ? 'PNG डाउनलोड' : 'Download PNG'}
+            <span>{isHi ? 'PNG' : 'PNG'}</span>
           </button>
 
           <button
             onClick={handlePrint}
-            className="flex-1 py-2.5 px-3 rounded-xl bg-cyan-600 hover:bg-cyan-500 text-white font-bold text-xs flex items-center justify-center gap-1.5 shadow-lg shadow-cyan-600/20 transition active:scale-95"
+            className="flex-1 py-2.5 px-3 rounded-xl bg-cyan-600 hover:bg-cyan-500 text-white font-bold text-xs flex items-center justify-center gap-1.5 shadow-lg shadow-cyan-600/20 transition active:scale-95 whitespace-nowrap"
           >
             <Printer width={16} height={16} className="w-4 h-4" />
-            {isHi ? 'प्रिंट / PDF' : 'Print / PDF'}
+            <span>{isHi ? 'प्रिंट' : 'Print'}</span>
           </button>
         </div>
       </div>

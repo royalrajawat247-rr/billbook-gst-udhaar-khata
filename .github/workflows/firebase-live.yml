@@ -1,0 +1,54 @@
+name: Deploy to Firebase Hosting Live
+
+on:
+  push:
+    branches:
+      - main
+  workflow_dispatch:
+
+concurrency:
+  group: hosting-deploy-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build-and-deploy:
+    name: Build & Deploy to Firebase Hosting
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout Source Code
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install Project Dependencies
+        run: npm ci || npm install
+
+      - name: Run Test Suite
+        run: npx --yes tsx --test src/utils/logic.test.ts
+
+      - name: Build Production Assets
+        run: npm run build
+
+      - name: Verify Cache-Control Headers in firebase.json
+        run: |
+          grep -q "no-cache, no-store, must-revalidate" firebase.json || (echo "Missing Cache-Control header rules" && exit 1)
+          test -d dist || (echo "dist folder not found" && exit 1)
+
+      - name: Install Pinned firebase-tools
+        run: npm install -g firebase-tools@13.29.1
+
+      - name: Deploy to Firebase Hosting Live
+        env:
+          FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+        run: |
+          if [ -z "$FIREBASE_SERVICE_ACCOUNT" ]; then
+            echo "Error: secrets.FIREBASE_SERVICE_ACCOUNT is empty or not configured."
+            exit 1
+          fi
+          echo "$FIREBASE_SERVICE_ACCOUNT" > "$RUNNER_TEMP/firebase-key.json"
+          export GOOGLE_APPLICATION_CREDENTIALS="$RUNNER_TEMP/firebase-key.json"
+          firebase deploy --project billbook-gst-udhaar-khata --only hosting --non-interactive
