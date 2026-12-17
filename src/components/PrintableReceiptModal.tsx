@@ -1,0 +1,386 @@
+import React, { useState } from 'react';
+import { X, Printer, Share2, FileText, Download } from 'lucide-react';
+import { Bill, Language, ShopProfile } from '../types';
+import { buildWhatsAppBillMessage, formatINR } from '../utils/billing';
+import { renderThermalReceiptToDataUrl } from '../utils/businessTools';
+
+interface PrintableReceiptModalProps {
+  isOpen: boolean;
+  onClose: () => void;
+  bill: Bill | null;
+  shop: ShopProfile;
+  lang: Language;
+}
+
+export const PrintableReceiptModal: React.FC<PrintableReceiptModalProps> = ({
+  isOpen,
+  onClose,
+  bill,
+  shop,
+  lang,
+}) => {
+  const [format, setFormat] = useState<'thermal58' | 'thermal80' | 'a4'>('thermal58');
+  const isHi = lang === 'hi';
+
+  if (!isOpen || !bill) return null;
+
+  const handlePrint = () => {
+    window.print();
+  };
+
+  const handleDownloadPNG = () => {
+    const widthMm: 58 | 80 = format === 'thermal80' ? 80 : 58;
+    const dataUrl = renderThermalReceiptToDataUrl(bill, shop, widthMm);
+    if (!dataUrl) return;
+    const a = document.createElement('a');
+    a.href = dataUrl;
+    a.download = `${bill.invoiceNumber}_${widthMm}mm.png`;
+    a.click();
+  };
+
+  const handleWhatsAppShare = () => {
+    const text = buildWhatsAppBillMessage(bill, shop, lang);
+    const cleanPhone = (bill.customerPhone || '').replace(/\D/g, '');
+    const phoneParam = cleanPhone.length === 10 ? `91${cleanPhone}` : cleanPhone;
+    const url = phoneParam
+      ? `https://api.whatsapp.com/send?phone=${phoneParam}&text=${encodeURIComponent(text)}`
+      : `https://api.whatsapp.com/send?text=${encodeURIComponent(text)}`;
+    window.open(url, '_blank');
+  };
+
+  return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-2 sm:p-4 bg-black/75 backdrop-blur-sm animate-fade-in no-print">
+      <div
+        className="w-full max-w-lg max-h-[92vh] overflow-y-auto glass-panel border border-cyan-500/30 rounded-2xl p-4 sm:p-5 shadow-2xl text-zinc-100 flex flex-col"
+        role="dialog"
+        aria-label="Invoice Print & Share Preview"
+      >
+        {/* Header Controls (no-print) */}
+        <div className="flex items-center justify-between pb-3 border-b border-zinc-800">
+          <div className="flex items-center gap-2">
+            <FileText width={16} height={16} className="w-4 h-4 text-cyan-400" />
+            <h3 className="text-sm font-bold text-white">
+              {isHi ? 'रसीद व चालान प्रीव्यू' : 'Receipt & Invoice Preview'}
+            </h3>
+          </div>
+
+          <div className="flex items-center gap-2">
+            {/* Format toggle: 58mm / 80mm / A4 */}
+            <div className="flex bg-zinc-900 rounded-lg p-0.5 border border-zinc-800 text-[11px]">
+              <button
+                onClick={() => setFormat('thermal58')}
+                className={`px-2 py-0.5 rounded font-medium transition ${
+                  format === 'thermal58' ? 'bg-cyan-600 text-white' : 'text-zinc-400 hover:text-zinc-200'
+                }`}
+              >
+                58mm
+              </button>
+              <button
+                onClick={() => setFormat('thermal80')}
+                className={`px-2 py-0.5 rounded font-medium transition ${
+                  format === 'thermal80' ? 'bg-cyan-600 text-white' : 'text-zinc-400 hover:text-zinc-200'
+                }`}
+              >
+                80mm
+              </button>
+              <button
+                onClick={() => setFormat('a4')}
+                className={`px-2 py-0.5 rounded font-medium transition ${
+                  format === 'a4' ? 'bg-cyan-600 text-white' : 'text-zinc-400 hover:text-zinc-200'
+                }`}
+              >
+                A4
+              </button>
+            </div>
+
+            <button
+              onClick={onClose}
+              aria-label="Close"
+              className="p-1 rounded-lg bg-zinc-800 hover:bg-zinc-700 text-zinc-300"
+            >
+              <X width={16} height={16} className="w-4 h-4" />
+            </button>
+          </div>
+        </div>
+
+        {/* PRINTABLE RECEIPT CONTAINER */}
+        <div className="my-4 flex justify-center">
+          {format !== 'a4' ? (
+            /* THERMAL RECEIPT VIEW (58mm/80mm style) */
+            <div
+              className={`printable-area w-full ${
+                format === 'thermal58' ? 'max-w-[260px]' : 'max-w-[340px]'
+              } bg-white text-black p-4 rounded-xl shadow-lg font-mono text-xs leading-tight border border-zinc-300`}
+            >
+              <div className="text-center pb-2 border-b border-dashed border-zinc-400">
+                <h4 className="font-bold text-base uppercase tracking-wider">{shop.shopName || 'BILLBOOK STORE'}</h4>
+                {shop.ownerName && <p className="text-[10px] text-zinc-600">Prop: {shop.ownerName}</p>}
+                {shop.address && <p className="text-[10px] text-zinc-600">{shop.address}</p>}
+                {shop.phone && <p className="text-[10px] text-zinc-600">Tel: {shop.phone}</p>}
+                {shop.gstin && <p className="text-[10px] font-bold mt-0.5">GSTIN: {shop.gstin}</p>}
+              </div>
+
+              <div className="py-2 border-b border-dashed border-zinc-400 text-[11px]">
+                <div className="flex justify-between">
+                  <span>INV: <strong>{bill.invoiceNumber}</strong></span>
+                  <span>{bill.date}</span>
+                </div>
+                {bill.customerName && (
+                  <div className="flex justify-between mt-0.5">
+                    <span>Cust: {bill.customerName}</span>
+                    <span>{bill.customerPhone}</span>
+                  </div>
+                )}
+                <div className="mt-0.5">
+                  <span>Pay: <strong>{bill.paymentStatus}</strong></span>
+                </div>
+              </div>
+
+              {/* Items Table */}
+              <div className="py-2 border-b border-dashed border-zinc-400">
+                <div className="grid grid-cols-6 font-bold pb-1 text-[10px] uppercase border-b border-zinc-200">
+                  <span className="col-span-3">Item</span>
+                  <span className="text-right">Qty</span>
+                  <span className="text-right">Rate</span>
+                  <span className="text-right">Amt</span>
+                </div>
+                <div className="pt-1 space-y-1">
+                  {bill.items.map((item, idx) => (
+                    <div key={idx} className="grid grid-cols-6 text-[11px]">
+                      <span className="col-span-3 truncate">{item.name}</span>
+                      <span className="text-right">{item.qty}</span>
+                      <span className="text-right">{item.rate}</span>
+                      <span className="text-right font-semibold">{item.amount}</span>
+                    </div>
+                  ))}
+                </div>
+              </div>
+
+              {/* Totals */}
+              <div className="py-2 border-b border-dashed border-zinc-400 text-[11px] space-y-0.5">
+                <div className="flex justify-between text-zinc-600">
+                  <span>Subtotal:</span>
+                  <span>₹{bill.subtotal.toFixed(2)}</span>
+                </div>
+                {bill.discountTotal > 0 && (
+                  <div className="flex justify-between text-zinc-600">
+                    <span>Discount:</span>
+                    <span>-₹{bill.discountTotal.toFixed(2)}</span>
+                  </div>
+                )}
+                {bill.cgst > 0 && (
+                  <div className="flex justify-between text-zinc-600">
+                    <span>CGST ({bill.taxRate / 2}%):</span>
+                    <span>₹{bill.cgst.toFixed(2)}</span>
+                  </div>
+                )}
+                {bill.sgst > 0 && (
+                  <div className="flex justify-between text-zinc-600">
+                    <span>SGST ({bill.taxRate / 2}%):</span>
+                    <span>₹{bill.sgst.toFixed(2)}</span>
+                  </div>
+                )}
+                {bill.igst > 0 && (
+                  <div className="flex justify-between text-zinc-600">
+                    <span>IGST ({bill.taxRate}%):</span>
+                    <span>₹{bill.igst.toFixed(2)}</span>
+                  </div>
+                )}
+                <div className="flex justify-between text-sm font-black pt-1 border-t border-zinc-300">
+                  <span>GRAND TOTAL:</span>
+                  <span>{formatINR(bill.totalAmount)}</span>
+                </div>
+                {bill.paymentStatus === 'Credit' && (
+                  <>
+                    {(bill.paidAmount || 0) > 0 && (
+                      <div className="flex justify-between text-zinc-700 font-semibold">
+                        <span>Paid Now:</span>
+                        <span>{formatINR(Math.min(bill.totalAmount, bill.paidAmount || 0))}</span>
+                      </div>
+                    )}
+                    <div className="flex justify-between text-black font-bold">
+                      <span>Balance Due:</span>
+                      <span>{formatINR(Math.max(0, bill.totalAmount - (bill.paidAmount || 0)))}</span>
+                    </div>
+                    {bill.dueDate && (
+                      <div className="flex justify-between text-zinc-600">
+                        <span>Due Date:</span>
+                        <span>{bill.dueDate}</span>
+                      </div>
+                    )}
+                  </>
+                )}
+              </div>
+
+              {/* Footer */}
+              <div className="pt-2 text-center text-[10px] text-zinc-600 space-y-1">
+                {shop.upiId && <p className="font-mono">UPI ID: {shop.upiId}</p>}
+                <p>*** THANK YOU! VISIT AGAIN ***</p>
+                <p className="text-[9px] text-zinc-400">Printed with BillBook: GST &amp; Udhaar Khata</p>
+              </div>
+            </div>
+          ) : (
+            /* FORMAL A4 GST TAX INVOICE VIEW */
+            <div className="printable-area w-full bg-white text-black p-5 rounded-xl shadow-lg text-xs leading-normal border border-zinc-300">
+              <div className="flex justify-between items-start pb-3 border-b-2 border-zinc-900">
+                <div>
+                  <h3 className="text-lg font-black text-zinc-900 uppercase tracking-tight">
+                    {shop.shopName || 'BILLBOOK STORE'}
+                  </h3>
+                  {shop.ownerName && <p className="text-zinc-700">Proprietor: {shop.ownerName}</p>}
+                  {shop.address && <p className="text-zinc-600">{shop.address}</p>}
+                  {shop.phone && <p className="text-zinc-600">Phone: {shop.phone}</p>}
+                  {shop.gstin && (
+                    <p className="font-mono font-bold text-zinc-800 mt-1">GSTIN: {shop.gstin}</p>
+                  )}
+                </div>
+                <div className="text-right">
+                  <span className="px-2 py-1 rounded bg-zinc-900 text-white font-bold text-xs uppercase tracking-wider">
+                    TAX INVOICE
+                  </span>
+                  <p className="mt-2 font-mono font-bold text-sm">#{bill.invoiceNumber}</p>
+                  <p className="text-zinc-600">Date: {bill.date}</p>
+                </div>
+              </div>
+
+              {/* Billed To */}
+              <div className="grid grid-cols-2 gap-4 py-3 border-b border-zinc-200">
+                <div>
+                  <span className="text-[10px] text-zinc-500 uppercase font-bold block">Billed To</span>
+                  <p className="font-bold text-sm text-zinc-900">{bill.customerName || 'Cash Customer'}</p>
+                  {bill.customerPhone && <p className="text-zinc-600">Phone: {bill.customerPhone}</p>}
+                </div>
+                <div className="text-right">
+                  <span className="text-[10px] text-zinc-500 uppercase font-bold block">Payment Details</span>
+                  <p className="font-semibold text-zinc-800">Status: {bill.paymentStatus}</p>
+                  {bill.paymentStatus === 'Credit' && (
+                    <>
+                      {(bill.paidAmount || 0) > 0 && (
+                        <p className="text-[11px] text-emerald-700 font-semibold">
+                          Paid Now: {formatINR(Math.min(bill.totalAmount, bill.paidAmount || 0))}
+                        </p>
+                      )}
+                      <p className="text-[11px] text-amber-700 font-bold">
+                        Balance Due: {formatINR(Math.max(0, bill.totalAmount - (bill.paidAmount || 0)))}
+                      </p>
+                      {bill.dueDate && (
+                        <p className="text-[11px] text-zinc-600">Due Date: {bill.dueDate}</p>
+                      )}
+                    </>
+                  )}
+                  {shop.upiId && <p className="font-mono text-[11px] text-zinc-600">UPI: {shop.upiId}</p>}
+                </div>
+              </div>
+
+              {/* Items Table */}
+              <table className="w-full mt-3 border-collapse">
+                <thead>
+                  <tr className="bg-zinc-100 text-zinc-800 border-b border-zinc-300 text-[11px]">
+                    <th className="py-1.5 px-2 text-left">#</th>
+                    <th className="py-1.5 px-2 text-left">Item Description</th>
+                    <th className="py-1.5 px-2 text-right">Qty</th>
+                    <th className="py-1.5 px-2 text-right">Rate (₹)</th>
+                    <th className="py-1.5 px-2 text-right">Disc %</th>
+                    <th className="py-1.5 px-2 text-right">Amount (₹)</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-zinc-200">
+                  {bill.items.map((item, idx) => (
+                    <tr key={idx} className="text-zinc-800">
+                      <td className="py-1.5 px-2">{idx + 1}</td>
+                      <td className="py-1.5 px-2 font-medium">{item.name}</td>
+                      <td className="py-1.5 px-2 text-right">{item.qty}</td>
+                      <td className="py-1.5 px-2 text-right">{item.rate.toFixed(2)}</td>
+                      <td className="py-1.5 px-2 text-right">{item.discountPercent || 0}%</td>
+                      <td className="py-1.5 px-2 text-right font-semibold">{item.amount.toFixed(2)}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+
+              {/* Calculation Summary */}
+              <div className="mt-4 flex justify-between items-start border-t-2 border-zinc-900 pt-3">
+                <div className="max-w-[55%] text-[10px] text-zinc-500">
+                  <p className="font-bold text-zinc-700">Terms &amp; Conditions:</p>
+                  <p>1. Goods once sold will not be taken back or exchanged.</p>
+                  <p>2. Payment due immediately unless Udhaar credit terms agreed.</p>
+                </div>
+                <div className="w-48 space-y-1 text-right">
+                  <div className="flex justify-between text-zinc-600">
+                    <span>Subtotal:</span>
+                    <span>₹{bill.subtotal.toFixed(2)}</span>
+                  </div>
+                  {bill.discountTotal > 0 && (
+                    <div className="flex justify-between text-emerald-600">
+                      <span>Discount:</span>
+                      <span>-₹{bill.discountTotal.toFixed(2)}</span>
+                    </div>
+                  )}
+                  {bill.cgst > 0 && (
+                    <div className="flex justify-between text-zinc-600">
+                      <span>CGST ({bill.taxRate / 2}%):</span>
+                      <span>₹{bill.cgst.toFixed(2)}</span>
+                    </div>
+                  )}
+                  {bill.sgst > 0 && (
+                    <div className="flex justify-between text-zinc-600">
+                      <span>SGST ({bill.taxRate / 2}%):</span>
+                      <span>₹{bill.sgst.toFixed(2)}</span>
+                    </div>
+                  )}
+                  {bill.igst > 0 && (
+                    <div className="flex justify-between text-zinc-600">
+                      <span>IGST ({bill.taxRate}%):</span>
+                      <span>₹{bill.igst.toFixed(2)}</span>
+                    </div>
+                  )}
+                  <div className="flex justify-between text-base font-black text-zinc-900 pt-1 border-t border-zinc-300">
+                    <span>Grand Total:</span>
+                    <span>{formatINR(bill.totalAmount)}</span>
+                  </div>
+                </div>
+              </div>
+
+              {/* Signature Box */}
+              <div className="mt-6 flex justify-between items-end pt-4 border-t border-zinc-200">
+                <p className="text-[10px] text-zinc-400">E. &amp; O.E.</p>
+                <div className="text-right">
+                  <div className="h-8"></div>
+                  <p className="font-bold text-zinc-800 text-[11px]">For {shop.shopName || 'Store'}</p>
+                  <p className="text-[9px] text-zinc-500">Authorized Signatory</p>
+                </div>
+              </div>
+            </div>
+          )}
+        </div>
+
+        {/* Action Buttons (no-print) */}
+        <div className="pt-3 border-t border-zinc-800 flex flex-wrap gap-2">
+          <button
+            onClick={handleWhatsAppShare}
+            className="flex-1 py-2.5 px-3 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-xs flex items-center justify-center gap-1.5 shadow-lg shadow-emerald-600/20 transition active:scale-95"
+          >
+            <Share2 width={16} height={16} className="w-4 h-4" />
+            {isHi ? 'व्हाट्सएप' : 'WhatsApp'}
+          </button>
+
+          <button
+            onClick={handleDownloadPNG}
+            className="flex-1 py-2.5 px-3 rounded-xl bg-purple-600 hover:bg-purple-500 text-white font-bold text-xs flex items-center justify-center gap-1.5 shadow-lg shadow-purple-600/20 transition active:scale-95"
+          >
+            <Download width={16} height={16} className="w-4 h-4" />
+            {isHi ? 'PNG डाउनलोड' : 'Download PNG'}
+          </button>
+
+          <button
+            onClick={handlePrint}
+            className="flex-1 py-2.5 px-3 rounded-xl bg-cyan-600 hover:bg-cyan-500 text-white font-bold text-xs flex items-center justify-center gap-1.5 shadow-lg shadow-cyan-600/20 transition active:scale-95"
+          >
+            <Printer width={16} height={16} className="w-4 h-4" />
+            {isHi ? 'प्रिंट / PDF' : 'Print / PDF'}
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+};

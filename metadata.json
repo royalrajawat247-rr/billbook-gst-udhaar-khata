@@ -1,0 +1,6 @@
+{
+  "name": "RR Bill & Udhaar Khata • by RR Tech Labs",
+  "description": "Compact, 100% offline billing, GST invoice maker, and customer credit/debit ledger with real-depth 3D engine, UPI QR, and WhatsApp sharing.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

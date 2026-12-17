@@ -1,0 +1,421 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { calculateBillSummary, calculateItemAmount, generateInvoiceNumber, buildUPIPayUrl, buildWhatsAppBillMessage } from './billing';
+import { calculateCustomerBalance, calculateKhataSummary, buildKhataReminderMessage } from './khata';
+import { parseVoiceTranscript } from './voiceParser';
+import { computeAnalytics } from './analytics';
+import {
+  buildLedgerCsv,
+  calculateComboComparison,
+  calculateLooseWeightPrice,
+  calculateMarginMarkup,
+  calculateSplitPayment,
+  calculateVyajOrEmi,
+  computeTodayGallaSummary,
+  deductInventoryForBill,
+  getDueStatus,
+} from './businessTools';
+import { Bill, BillItem, CashbookEntry, CatalogItem, Customer, KhataTransaction } from '../types';
+import { getCustomerInitials, isValidPhotoDataUrl } from './photoUtils';
+import {
+  buildMonthlyGstCsv,
+  computeMonthlyGstSummary,
+  getAvailableGstMonths,
+} from './gstReport';
+import {
+  SUPPORT_EMAIL,
+  URL_DIGITAL_SEVA,
+  URL_INSTAGRAM,
+  URL_JOBREADY,
+  URL_PUREPDF,
+  URL_ROYAL_VAULT,
+  URL_TELEGRAM,
+} from '../constants/ecosystem';
+import { computeTiltAngles } from './tilt3d';
+
+test('Billing: calculates item amount with discount correctly', () => {
+  const itemTotal = calculateItemAmount(2, 500, 10); // 2 * 500 = 1000 - 10% = 900
+  assert.equal(itemTotal, 900);
+});
+
+test('Billing: calculates GST 18% (CGST 9% + SGST 9%) correctly', () => {
+  const items: BillItem[] = [
+    { id: '1', name: 'Item A', qty: 2, rate: 500, discountPercent: 0, amount: 1000 },
+  ];
+  const summary = calculateBillSummary(items, 'GST', 18);
+  assert.equal(summary.subtotal, 1000);
+  assert.equal(summary.taxableAmount, 1000);
+  assert.equal(summary.cgst, 90);
+  assert.equal(summary.sgst, 90);
+  assert.equal(summary.igst, 0);
+  assert.equal(summary.totalAmount, 1180);
+});
+
+test('Billing: calculates IGST 12% correctly', () => {
+  const items: BillItem[] = [
+    { id: '1', name: 'Item B', qty: 1, rate: 1000, discountPercent: 0, amount: 1000 },
+  ];
+  const summary = calculateBillSummary(items, 'IGST', 12);
+  assert.equal(summary.igst, 120);
+  assert.equal(summary.totalAmount, 1120);
+});
+
+test('Billing: generates invoice number with default INV or custom prefix and UPI pay URL', () => {
+  const inv = generateInvoiceNumber(4);
+  assert.match(inv, /^INV-202[0-9]-005$/);
+
+  const customInv = generateInvoiceNumber(4, 'BB-');
+  assert.equal(customInv, 'BB-005');
+
+  const upi = buildUPIPayUrl('merchant@okhdfcbank', 'Test Store', 500, 'INV-2026-001');
+  assert.match(upi, /^upi:\/\/pay\?/);
+  assert.ok(upi.includes('pa=merchant%40okhdfcbank'));
+  assert.ok(upi.includes('am=500.00'));
+});
+
+test('Billing: builds WhatsApp bill message with partial paid & balance due details', () => {
+  const bill: Bill = {
+    id: 'b-partial',
+    invoiceNumber: 'SHOP-2026-001',
+    date: '2026-12-16',
+    dueDate: '2026-12-25',
+    customerName: 'Suresh',
+    customerPhone: '9876543210',
+    items: [{ id: '1', name: 'Atta', qty: 1, rate: 500, discountPercent: 0, amount: 500 }],
+    subtotal: 500,
+    discountTotal: 0,
+    taxType: 'NONE',
+    taxRate: 0,
+    cgst: 0,
+    sgst: 0,
+    igst: 0,
+    totalAmount: 500,
+    paidAmount: 200,
+    paymentStatus: 'Credit',
+    createdAt: 1,
+  };
+  const shop = { shopName: 'Shree Kirana', ownerName: 'Raj', phone: '9876543210', address: 'Jaipur', gstin: '08ABCDE1234F1Z5', upiId: 'shree@upi', invoicePrefix: 'SHOP-2026-' };
+  const msg = buildWhatsAppBillMessage(bill, shop, 'en');
+  assert.ok(msg.includes('SHOP-2026-001'));
+  assert.ok(msg.includes('GSTIN: 08ABCDE1234F1Z5'));
+  assert.ok(msg.includes('Paid Now:'));
+  assert.ok(msg.includes('Balance Due:'));
+  assert.ok(msg.includes('Due Date: *2026-12-25*'));
+  assert.ok(msg.includes('am=300.00'));
+});
+
+test('Khata: calculates customer balance and dashboard', () => {
+  const transactions: KhataTransaction[] = [
+    { id: '1', customerId: 'c1', customerName: 'Ravi', customerPhone: '9999999999', type: 'YOU_GAVE', amount: 1000, date: '2026-12-16', description: 'Grocery', createdAt: 1 },
+    { id: '2', customerId: 'c1', customerName: 'Ravi', customerPhone: '9999999999', type: 'YOU_GOT', amount: 300, date: '2026-12-16', description: 'Cash paid', createdAt: 2 },
+  ];
+
+  const bal = calculateCustomerBalance(transactions);
+  assert.equal(bal, 700); // 1000 - 300 = 700 customer owes
+
+  const customers: Customer[] = [
+    { id: 'c1', name: 'Ravi', phone: '9999999999', runningBalance: 700, lastTransactionAt: 2, createdAt: 1 },
+    { id: 'c2', name: 'Amit', phone: '8888888888', runningBalance: -200, lastTransactionAt: 3, createdAt: 1 },
+  ];
+
+  const summary = calculateKhataSummary(customers);
+  assert.equal(summary.totalReceivable, 700);
+  assert.equal(summary.totalPayable, 200);
+  assert.equal(summary.netBalance, 500);
+});
+
+test('Khata: formats WhatsApp reminder polite text in Hindi & English', () => {
+  const shop = { shopName: 'RR Mart', ownerName: 'Raj', phone: '9876543210', address: 'Jaipur', gstin: '', upiId: 'rrmart@upi' };
+  const reminderHi = buildKhataReminderMessage('Ravi', 700, shop, 'hi');
+  assert.ok(reminderHi.includes('नमस्ते Ravi'));
+  assert.ok(reminderHi.includes('बकाया राशि'));
+
+  const reminderEn = buildKhataReminderMessage('Ravi', 700, shop, 'en');
+  assert.ok(reminderEn.includes('Dear Ravi'));
+  assert.ok(reminderEn.includes('reminder'));
+});
+
+test('Voice Parser: parses Hinglish udhaar, payment received, cash bill, and UPI bill to customer', () => {
+  const res1 = parseVoiceTranscript('Rahul ko 500 udhaar diye');
+  assert.equal(res1.intent, 'KHATA_YOU_GAVE');
+  assert.equal(res1.customerName, 'Rahul');
+  assert.equal(res1.amount, 500);
+
+  const res2 = parseVoiceTranscript('Pooja se 300 mile');
+  assert.equal(res2.intent, 'KHATA_YOU_GOT');
+  assert.equal(res2.customerName, 'Pooja');
+  assert.equal(res2.amount, 300);
+
+  const res3 = parseVoiceTranscript('Bill 1200 cash');
+  assert.equal(res3.intent, 'NEW_BILL');
+  assert.equal(res3.amount, 1200);
+  assert.equal(res3.paymentStatus, 'Cash');
+
+  const res4 = parseVoiceTranscript('Bill 450 UPI to Amit');
+  assert.equal(res4.intent, 'NEW_BILL');
+  assert.equal(res4.amount, 450);
+  assert.equal(res4.paymentStatus, 'UPI');
+  assert.equal(res4.customerName, 'Amit');
+
+  const res5 = parseVoiceTranscript('Pooja paid 300');
+  assert.equal(res5.intent, 'KHATA_YOU_GOT');
+  assert.equal(res5.amount, 300);
+  assert.equal(res5.customerName, 'Pooja');
+  assert.equal(res5.paymentStatus, 'Cash');
+
+  const res6 = parseVoiceTranscript('राहुल को 500 उधार दिए');
+  assert.equal(res6.intent, 'KHATA_YOU_GAVE');
+  assert.equal(res6.amount, 500);
+  assert.equal(res6.paymentStatus, 'Credit');
+});
+
+test('Analytics: aggregates weekly and monthly totals including credit partial payments correctly', () => {
+  const today = new Date().toISOString().split('T')[0];
+  const bills: Bill[] = [
+    { id: 'b1', invoiceNumber: 'INV-1', date: today, customerName: 'C1', customerPhone: '', items: [], subtotal: 1000, discountTotal: 0, taxType: 'NONE', taxRate: 0, cgst: 0, sgst: 0, igst: 0, totalAmount: 1000, paymentStatus: 'Cash', createdAt: 1 },
+    { id: 'b2', invoiceNumber: 'INV-2', date: today, customerName: 'C2', customerPhone: '', items: [], subtotal: 500, discountTotal: 0, taxType: 'NONE', taxRate: 0, cgst: 0, sgst: 0, igst: 0, totalAmount: 500, paidAmount: 200, paymentStatus: 'Credit', createdAt: 2 },
+  ];
+  const txs: KhataTransaction[] = [
+    { id: 't1', customerId: 'c1', customerName: 'C1', customerPhone: '', type: 'YOU_GAVE', amount: 200, date: today, description: '', createdAt: 3 },
+  ];
+
+  const stats = computeAnalytics(bills, txs, 'week');
+  assert.equal(stats.totalSales, 1500);
+  assert.equal(stats.totalCreditGiven, 500); // 300 unpaid from b2 + 200 YOU_GAVE
+  assert.equal(stats.totalCashReceived, 1200); // 1000 from b1 + 200 partial paid from b2
+});
+
+test('Inventory: deducts billed item quantities cleanly without going negative', () => {
+  const catalog: CatalogItem[] = [
+    { id: 'i1', name: 'Basmati Rice', unit: 'kg', rate: 110, gstRate: 0, stockQty: 25, minThreshold: 5 },
+    { id: 'i2', name: 'Sugar', unit: 'kg', rate: 45, gstRate: 0, stockQty: 3, minThreshold: 5 },
+  ];
+  const items: BillItem[] = [
+    { id: '1', name: 'basmati rice', qty: 4, rate: 110, discountPercent: 0, amount: 440 },
+    { id: '2', name: 'Sugar', qty: 5, rate: 45, discountPercent: 0, amount: 225 },
+  ];
+  const updated = deductInventoryForBill(catalog, items);
+  assert.equal(updated[0].stockQty, 21);
+  assert.equal(updated[1].stockQty, 0);
+});
+
+test('Business Tools: Galla Close, Margin/Markup, Loose Weight, Vyaj/EMI, Combo & Split', () => {
+  const today = '2026-12-16';
+  const bills: Bill[] = [
+    { id: 'b1', invoiceNumber: 'INV-1', date: today, customerName: 'C1', customerPhone: '', items: [], subtotal: 1000, discountTotal: 0, taxType: 'NONE', taxRate: 0, cgst: 0, sgst: 0, igst: 0, totalAmount: 1000, paymentStatus: 'Cash', createdAt: 1 },
+    { id: 'b2', invoiceNumber: 'INV-2', date: today, customerName: 'C2', customerPhone: '', items: [], subtotal: 600, discountTotal: 0, taxType: 'NONE', taxRate: 0, cgst: 0, sgst: 0, igst: 0, totalAmount: 600, paymentStatus: 'UPI', createdAt: 2 },
+  ];
+  const txs: KhataTransaction[] = [
+    { id: 't1', customerId: 'c1', customerName: 'C1', customerPhone: '', type: 'YOU_GOT', amount: 400, date: today, description: '', createdAt: 3 },
+  ];
+  const cashbook: CashbookEntry[] = [
+    { id: 'cb1', type: 'OUT', amount: 150, category: 'Tea', note: 'Chai', date: today, createdAt: 4 },
+  ];
+
+  const galla = computeTodayGallaSummary(bills, txs, cashbook, today);
+  assert.equal(galla.cashSales, 1000);
+  assert.equal(galla.upiSales, 600);
+  assert.equal(galla.collectedUdhaar, 400);
+  assert.equal(galla.netGallaCash, 1250); // 1000 + 400 - 150
+
+  const margin = calculateMarginMarkup(800, 1000, 0, 0, true);
+  assert.equal(margin.netProfit, 200);
+  assert.equal(margin.marginPercent, 20);
+  assert.equal(margin.markupPercent, 25);
+
+  const loose = calculateLooseWeightPrice(200, 'kg', 250);
+  assert.equal(loose.priceForQty, 50);
+
+  const vyaj = calculateVyajOrEmi(10000, 2, 6, 'monthly_saikda', 'simple');
+  assert.equal(vyaj.totalInterest, 1200);
+  assert.equal(vyaj.totalPayable, 11200);
+  assert.equal(vyaj.monthlyEmi, 1785.26);
+
+  const bankEmi = calculateVyajOrEmi(10000, 24, 6, 'annual_percent', 'emi');
+  assert.equal(bankEmi.monthlyEmi, 1785.26);
+
+  const combo = calculateComboComparison(100, 2, 1, 80, 25);
+  assert.equal(combo.bogoTotal, 200);
+  assert.equal(combo.bestOffer, 'BOGO');
+
+  const split = calculateSplitPayment(1000, 400, 350, 2);
+  assert.equal(split.pendingUdhaar, 250);
+  assert.equal(split.perPersonShare, 500);
+  assert.equal(split.status, 'PENDING_UDHAAR');
+});
+
+test('Khata Due Status & CSV Export', () => {
+  assert.equal(getDueStatus('2026-12-16', 500, '2026-12-16'), 'DUE_TODAY');
+  assert.equal(getDueStatus('2026-12-14', 500, '2026-12-16'), 'OVERDUE');
+  assert.equal(getDueStatus('2026-12-20', 500, '2026-12-16'), 'UPCOMING');
+  assert.equal(getDueStatus('2026-12-14', 0, '2026-12-16'), 'NONE');
+
+  const customers: Customer[] = [
+    { id: 'c1', name: 'Ravi, Sharma', phone: '9999999999', runningBalance: 500, lastTransactionAt: 1, createdAt: 1 },
+  ];
+  const txs: KhataTransaction[] = [
+    { id: 't1', customerId: 'c1', customerName: 'Ravi, Sharma', customerPhone: '9999999999', type: 'YOU_GAVE', amount: 500, date: '2026-12-16', description: 'Sugar & Rice', createdAt: 1 },
+  ];
+  const csv = buildLedgerCsv(customers, txs);
+  assert.ok(csv.includes('"Ravi, Sharma"'));
+  assert.ok(csv.includes('You Gave (Debit)'));
+});
+
+test('Monthly GST Summary: computes net CGST, SGST, IGST, slabs, and CSV return accurately', () => {
+  const bills: Bill[] = [
+    {
+      id: 'b1',
+      invoiceNumber: 'INV-2026-001',
+      date: '2026-12-05',
+      customerName: 'A',
+      customerPhone: '',
+      items: [],
+      subtotal: 1000,
+      discountTotal: 0,
+      taxType: 'GST',
+      taxRate: 18,
+      cgst: 90,
+      sgst: 90,
+      igst: 0,
+      totalAmount: 1180,
+      paymentStatus: 'Cash',
+      createdAt: 1,
+    },
+    {
+      id: 'b2',
+      invoiceNumber: 'INV-2026-002',
+      date: '2026-12-10',
+      customerName: 'B',
+      customerPhone: '',
+      items: [],
+      subtotal: 2000,
+      discountTotal: 0,
+      taxType: 'IGST',
+      taxRate: 12,
+      cgst: 0,
+      sgst: 0,
+      igst: 240,
+      totalAmount: 2240,
+      paymentStatus: 'UPI',
+      createdAt: 2,
+    },
+    {
+      id: 'b3',
+      invoiceNumber: 'INV-2026-003',
+      date: '2026-12-12',
+      customerName: 'C',
+      customerPhone: '',
+      items: [],
+      subtotal: 500,
+      discountTotal: 0,
+      taxType: 'NONE',
+      taxRate: 0,
+      cgst: 0,
+      sgst: 0,
+      igst: 0,
+      totalAmount: 500,
+      paymentStatus: 'Cash',
+      createdAt: 3,
+    },
+    {
+      id: 'b4',
+      invoiceNumber: 'INV-2026-000',
+      date: '2026-11-20',
+      customerName: 'Prev',
+      customerPhone: '',
+      items: [],
+      subtotal: 1000,
+      discountTotal: 0,
+      taxType: 'GST',
+      taxRate: 5,
+      cgst: 25,
+      sgst: 25,
+      igst: 0,
+      totalAmount: 1050,
+      paymentStatus: 'Cash',
+      createdAt: 0,
+    },
+  ];
+
+  const months = getAvailableGstMonths(bills);
+  assert.ok(months.includes('2026-12'));
+  assert.ok(months.includes('2026-11'));
+
+  const dec = computeMonthlyGstSummary(bills, '2026-12');
+  assert.equal(dec.totalInvoices, 3);
+  assert.equal(dec.gstInvoicesCount, 2);
+  assert.equal(dec.nonGstInvoicesCount, 1);
+  assert.equal(dec.totalTaxableValue, 3000);
+  assert.equal(dec.nonGstSales, 500);
+  assert.equal(dec.totalGrossSales, 3920);
+  assert.equal(dec.totalCgst, 90);
+  assert.equal(dec.totalSgst, 90);
+  assert.equal(dec.totalIgst, 240);
+  assert.equal(dec.netTotalGst, 420);
+  assert.equal(dec.slabs.length, 2);
+  assert.equal(dec.slabs[0].rate, 12);
+  assert.equal(dec.slabs[1].rate, 18);
+
+  // Verify 5-slab chart buckets (0%, 5%, 12%, 18%, 28%)
+  assert.deepEqual(
+    dec.slabChart.map((s) => s.rate),
+    [0, 5, 12, 18, 28]
+  );
+  assert.equal(dec.slabChart[0].salesTotal, 500);
+  assert.equal(dec.slabChart[2].salesTotal, 2240);
+  assert.equal(dec.slabChart[3].salesTotal, 1180);
+
+  const shop = { shopName: 'BillBook Store', ownerName: 'Raj', phone: '9999999999', address: 'Jaipur', gstin: '08ABCDE1234F1Z5', upiId: '' };
+  const csv = buildMonthlyGstCsv(dec, shop);
+  assert.ok(csv.includes('Net CGST,90'));
+  assert.ok(csv.includes('Net IGST,240'));
+  assert.ok(csv.includes('INV-2026-002'));
+  assert.ok(!csv.includes('INV-2026-000'));
+});
+
+test('Photo Utils: validates data URLs and computes customer initials accurately', () => {
+  assert.equal(getCustomerInitials('Ramesh Kumar'), 'RK');
+  assert.equal(getCustomerInitials('Sita'), 'SI');
+  assert.equal(getCustomerInitials('   '), 'CU');
+
+  assert.equal(isValidPhotoDataUrl('data:image/jpeg;base64,/9j/4AAQSkZJRg=='), true);
+  assert.equal(isValidPhotoDataUrl('data:image/png;base64,iVBORw0KGgo='), true);
+  assert.equal(isValidPhotoDataUrl('https://example.com/pic.jpg'), false);
+  assert.equal(isValidPhotoDataUrl(undefined), false);
+});
+
+test('Ecosystem Constants: exact non-truncated URLs and support email', () => {
+  assert.equal(URL_JOBREADY, 'https://jobready-resume-cv-maker.web.app/');
+  assert.equal(URL_PUREPDF, 'https://purepdf-offline-pdf-scan-72f70.web.app/');
+  assert.equal(URL_ROYAL_VAULT, 'https://calculator-royal-vault.web.app/');
+  assert.equal(URL_DIGITAL_SEVA, 'https://rr-digital-seva.web.app/');
+  assert.equal(URL_INSTAGRAM, 'https://www.instagram.com/rrtechlabs_official?knvt=enFndXp4MTlqcWdy');
+  assert.equal(URL_TELEGRAM, 'https://t.me/rrtechlabs_official');
+  assert.equal(SUPPORT_EMAIL, 'royalrajawat247@gmail.com');
+});
+
+test('Tilt 3D: computes centered, edge-clamped (-6deg to 6deg), and zero-rect tilt angles accurately', () => {
+  const rect = { left: 100, top: 200, width: 200, height: 100 };
+
+  const center = computeTiltAngles(200, 250, rect, 6);
+  assert.equal(Object.is(center.rotateX, 0), true);
+  assert.equal(Object.is(center.rotateY, 0), true);
+  assert.equal(center.glareX, 50);
+  assert.equal(center.glareY, 50);
+
+  const topRight = computeTiltAngles(300, 200, rect, 6);
+  assert.equal(topRight.rotateY, 6);
+  assert.equal(topRight.rotateX, 6);
+  assert.equal(topRight.glareX, 100);
+  assert.equal(topRight.glareY, 0);
+
+  // Outside bounds & higher requested maxTiltDeg should still clamp within [-6, 6]
+  const outOfBounds = computeTiltAngles(-50, 999, rect, 12);
+  assert.equal(outOfBounds.rotateY, -6);
+  assert.equal(outOfBounds.rotateX, -6);
+  assert.equal(outOfBounds.glareX, 0);
+  assert.equal(outOfBounds.glareY, 100);
+
+  const emptyRect = computeTiltAngles(10, 10, { left: 0, top: 0, width: 0, height: 0 });
+  assert.deepEqual(emptyRect, { rotateX: 0, rotateY: 0, glareX: 50, glareY: 50 });
+});

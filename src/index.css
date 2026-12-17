@@ -1,0 +1,301 @@
+@import "tailwindcss";
+
+@layer base {
+  * {
+    -webkit-tap-highlight-color: transparent;
+  }
+  
+  /* Ensure standard Arabic numerals everywhere (1, 2, 3, 4, 5, 6, 7, 8, 9, 0) */
+  body {
+    font-variant-numeric: tabular-nums lining-nums;
+    font-feature-settings: "tnum" 1, "lnum" 1;
+    font-family: system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Oxygen, Ubuntu, Cantarell, sans-serif;
+    background-color: #000000;
+  }
+}
+
+/* Frosted translucent glass cards behind 3D canvas */
+.glass-panel {
+  background: rgba(10, 10, 15, 0.56);
+  backdrop-filter: blur(4px);
+  -webkit-backdrop-filter: blur(4px);
+  border: 1px solid rgba(157, 78, 221, 0.28);
+}
+
+/* 3D transforms */
+.preserve-3d {
+  transform-style: preserve-3d;
+}
+
+.perspective-800 {
+  perspective: 800px;
+}
+
+.perspective-1000 {
+  perspective: 1000px;
+}
+
+@keyframes rrBadge3DSpin {
+  0% {
+    transform: rotateX(8deg) rotateY(-12deg);
+  }
+  50% {
+    transform: rotateX(-6deg) rotateY(14deg);
+  }
+  100% {
+    transform: rotateX(8deg) rotateY(-12deg);
+  }
+}
+
+.animate-badge-3d {
+  animation: rrBadge3DSpin 6s ease-in-out infinite;
+}
+
+/* Custom 10px plain CSS FAQ chevrons (as explicitly requested: never oversized SVGs) */
+.faq-chevron {
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  border-right: 2px solid currentColor;
+  border-bottom: 2px solid currentColor;
+  transform: rotate(45deg);
+  transition: transform 0.2s ease-in-out;
+}
+
+.faq-chevron.open {
+  transform: rotate(-135deg);
+}
+
+/* Smooth slide and fade animations when switching between bottom navigation tabs */
+@keyframes tabSlideFade {
+  0% {
+    opacity: 0;
+    transform: translateY(7px);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.animate-tab-switch {
+  animation: tabSlideFade 0.22s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+/* Smooth entry animation for dashboard summary cards & modules */
+@keyframes cardEnter {
+  0% {
+    opacity: 0;
+    transform: translateY(10px) scale(0.985);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+.animate-card-enter {
+  animation: cardEnter 0.32s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.animate-fade-in {
+  animation: tabSlideFade 0.18s ease-out both;
+}
+
+/* 1. Always-glowing 3D amber-gold Voice Orb (soft low-glare breathing halo) */
+@keyframes voiceOrbGlow {
+  0%, 100% {
+    box-shadow:
+      0 3px 10px rgba(245, 158, 11, 0.35),
+      0 0 12px rgba(251, 191, 36, 0.25),
+      inset 0 2px 3px rgba(255, 255, 255, 0.45),
+      inset 0 -3px 5px rgba(146, 64, 14, 0.65);
+  }
+  50% {
+    box-shadow:
+      0 4px 14px rgba(245, 158, 11, 0.5),
+      0 0 18px rgba(251, 191, 36, 0.38),
+      inset 0 2px 4px rgba(255, 255, 255, 0.55),
+      inset 0 -3px 5px rgba(146, 64, 14, 0.55);
+  }
+}
+
+.voice-orb-3d {
+  background: radial-gradient(circle at 32% 28%, #fef08a 0%, #f59e0b 48%, #b45309 100%);
+  animation: voiceOrbGlow 2.2s ease-in-out infinite;
+  transition: transform 0.15s ease;
+}
+
+.voice-orb-3d:active {
+  transform: scale(0.93) translateY(1px);
+}
+
+/* 2. 3D Perspective Summary Strip & KPI Tiles */
+.kpi-strip-3d {
+  perspective: 900px;
+}
+
+.kpi-tile-3d {
+  transform: rotateX(4deg);
+  transform-style: preserve-3d;
+  box-shadow:
+    0 6px 14px -6px rgba(0, 0, 0, 0.75),
+    inset 0 1px 0 rgba(255, 255, 255, 0.16);
+  transition: transform 0.18s ease, box-shadow 0.18s ease;
+}
+
+.kpi-tile-3d:hover {
+  transform: rotateX(0deg) translateY(-1px);
+}
+
+.kpi-tile-3d:active {
+  transform: rotateX(6deg) scale(0.98);
+}
+
+/* Tax Report Summary Cards: smooth 3D entrance + pointer-reactive 3D tilt */
+@keyframes taxCardEnter3D {
+  0% {
+    opacity: 0;
+    transform: perspective(850px) translate3d(0, 14px, -20px) rotateX(6deg) scale(0.95);
+  }
+  100% {
+    opacity: 1;
+    transform: perspective(850px) translate3d(0, 0, 0) rotateX(0deg) scale(1);
+  }
+}
+
+.tax-card-perspective {
+  perspective: 900px;
+}
+
+.tax-card-enter {
+  animation: taxCardEnter3D 0.42s cubic-bezier(0.16, 1, 0.3, 1) both;
+  will-change: transform, opacity;
+}
+
+.tax-card-3d {
+  position: relative;
+  overflow: hidden;
+  transform-style: preserve-3d;
+  transform: perspective(750px)
+    rotateX(var(--tilt-x, 2deg))
+    rotateY(var(--tilt-y, 0deg))
+    translateZ(var(--tilt-z, 0px))
+    scale(var(--tilt-scale, 1));
+  box-shadow:
+    0 8px 18px -10px rgba(0, 0, 0, 0.8),
+    inset 0 1px 0 rgba(255, 255, 255, 0.14);
+  transition:
+    transform 300ms cubic-bezier(0.16, 1, 0.3, 1),
+    box-shadow 260ms cubic-bezier(0.16, 1, 0.3, 1),
+    border-color 200ms ease;
+  will-change: transform;
+}
+
+.tax-card-3d.is-tilting {
+  transition:
+    transform 70ms linear,
+    box-shadow 180ms ease-out,
+    border-color 180ms ease;
+  box-shadow:
+    0 12px 22px -10px rgba(0, 0, 0, 0.88),
+    inset 0 1px 0 rgba(255, 255, 255, 0.2);
+}
+
+.tax-card-3d:hover {
+  --tilt-z: 5px;
+  --tilt-scale: 1.02;
+}
+
+.tax-card-3d:active {
+  --tilt-scale: 0.975;
+  --tilt-z: 0px;
+}
+
+.tax-card-sheen {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  opacity: var(--glare-opacity, 0);
+  background: radial-gradient(
+    circle at var(--glare-x, 50%) var(--glare-y, 20%),
+    rgba(255, 255, 255, 0.12) 0%,
+    rgba(255, 255, 255, 0.03) 42%,
+    transparent 72%
+  );
+  transition: opacity 220ms ease;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-card-enter,
+  .tax-card-enter {
+    animation: none !important;
+  }
+
+  .tax-card-3d {
+    transform: none !important;
+    transition: border-color 150ms ease !important;
+  }
+
+  .tax-card-sheen {
+    display: none;
+  }
+}
+
+/* 3. 3D Layered Paper-Depth Thermal Receipt Card */
+.thermal-paper-3d {
+  transform: perspective(800px) rotateX(2deg) rotateY(-1deg);
+  box-shadow:
+    0 3px 0 -1px #d4d4d8,
+    0 4px 0 -1px rgba(0, 0, 0, 0.25),
+    0 7px 0 -2px #a1a1aa,
+    0 14px 24px -8px rgba(0, 0, 0, 0.7);
+  transition: transform 0.22s ease, box-shadow 0.22s ease;
+}
+
+.thermal-paper-3d:hover,
+.thermal-paper-3d:active {
+  transform: perspective(800px) rotateX(0deg) rotateY(0deg) translateY(-2px);
+}
+
+/* 4. 3D Tactile Extruded Pill Buttons */
+.btn-3d-pill {
+  border-radius: 9999px;
+  box-shadow:
+    0 3px 0 rgba(0, 0, 0, 0.55),
+    0 5px 10px -3px rgba(0, 0, 0, 0.45),
+    inset 0 1px 0 rgba(255, 255, 255, 0.28);
+  transition: transform 0.12s ease, box-shadow 0.12s ease;
+}
+
+.btn-3d-pill:active {
+  transform: translateY(1px);
+  box-shadow:
+    0 1px 0 rgba(0, 0, 0, 0.55),
+    0 2px 4px -2px rgba(0, 0, 0, 0.4),
+    inset 0 1px 0 rgba(255, 255, 255, 0.2);
+}
+
+/* Print styles for A4 / Thermal Receipt printing */
+@media print {
+  body {
+    background: #ffffff !important;
+    color: #000000 !important;
+  }
+  
+  canvas, header, nav, .no-print {
+    display: none !important;
+  }
+  
+  .printable-area {
+    display: block !important;
+    position: static !important;
+    width: 100% !important;
+    background: #ffffff !important;
+    color: #000000 !important;
+    box-shadow: none !important;
+    border: none !important;
+    padding: 0 !important;
+    margin: 0 !important;
+  }
+}
