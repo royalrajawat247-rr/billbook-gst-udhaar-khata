@@ -18,12 +18,23 @@
   }
 }
 
-/* Frosted translucent glass cards behind 3D canvas */
+/* Smoked glass cards over Pure AMOLED Black #000000 */
 .glass-panel {
-  background: rgba(10, 10, 15, 0.56);
-  backdrop-filter: blur(4px);
-  -webkit-backdrop-filter: blur(4px);
+  background: rgba(10, 12, 18, 0.78);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
   border: 1px solid rgba(157, 78, 221, 0.28);
+}
+
+.text-rr-gradient {
+  background: linear-gradient(90deg, #38BDF8 0%, #C084FC 35%, #FB923C 70%, #34D399 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+
+.rr-gradient-border {
+  background: linear-gradient(90deg, #38BDF8 0%, #C084FC 35%, #FB923C 70%, #34D399 100%);
 }
 
 /* 3D transforms */
@@ -106,32 +117,72 @@
   animation: tabSlideFade 0.18s ease-out both;
 }
 
-/* 1. Always-glowing 3D amber-gold Voice Orb (soft low-glare breathing halo) */
+/* 1. Always-glowing 3D Metallic Gold & Neon-Ring Voice Orb (GPU-light pulse & equalizer waves) */
 @keyframes voiceOrbGlow {
   0%, 100% {
     box-shadow:
-      0 3px 10px rgba(245, 158, 11, 0.35),
-      0 0 12px rgba(251, 191, 36, 0.25),
-      inset 0 2px 3px rgba(255, 255, 255, 0.45),
-      inset 0 -3px 5px rgba(146, 64, 14, 0.65);
+      0 4px 14px rgba(56, 189, 248, 0.35),
+      0 0 18px rgba(192, 132, 252, 0.32),
+      inset 0 1px 3px rgba(255, 255, 255, 0.45);
   }
   50% {
     box-shadow:
-      0 4px 14px rgba(245, 158, 11, 0.5),
-      0 0 18px rgba(251, 191, 36, 0.38),
-      inset 0 2px 4px rgba(255, 255, 255, 0.55),
-      inset 0 -3px 5px rgba(146, 64, 14, 0.55);
+      0 6px 20px rgba(251, 146, 60, 0.45),
+      0 0 24px rgba(52, 211, 153, 0.38),
+      inset 0 1px 4px rgba(255, 255, 255, 0.6);
+  }
+}
+
+@keyframes voiceRingWave {
+  0% {
+    transform: scale(0.92);
+    opacity: 0.72;
+  }
+  100% {
+    transform: scale(1.42);
+    opacity: 0;
+  }
+}
+
+@keyframes voiceEqBar {
+  0%, 100% {
+    transform: scaleY(0.35);
+    opacity: 0.7;
+  }
+  50% {
+    transform: scaleY(1);
+    opacity: 1;
   }
 }
 
 .voice-orb-3d {
-  background: radial-gradient(circle at 32% 28%, #fef08a 0%, #f59e0b 48%, #b45309 100%);
-  animation: voiceOrbGlow 2.2s ease-in-out infinite;
-  transition: transform 0.15s ease;
+  background: radial-gradient(circle at 30% 25%, rgba(251, 191, 36, 0.3) 0%, #090b10 72%);
+  animation: voiceOrbGlow 2.6s ease-in-out infinite;
+  transition: transform 0.16s cubic-bezier(0.22, 1, 0.36, 1);
+  will-change: transform, box-shadow;
 }
 
 .voice-orb-3d:active {
   transform: scale(0.93) translateY(1px);
+}
+
+.voice-ring-wave {
+  animation: voiceRingWave 2.2s cubic-bezier(0.22, 1, 0.36, 1) infinite;
+  will-change: transform, opacity;
+}
+
+.voice-eq-bar {
+  transform-origin: bottom center;
+  animation: voiceEqBar 1.15s ease-in-out infinite;
+  will-change: transform, opacity;
+}
+
+.anim-paused .voice-orb-3d,
+.anim-paused .voice-ring-wave,
+.anim-paused .voice-eq-bar,
+.anim-paused .animate-ping,
+.anim-paused .animate-badge-3d {
+  animation-play-state: paused !important;
 }
 
 /* 2. 3D Perspective Summary Strip & KPI Tiles */
@@ -376,7 +427,12 @@
   .cat-mascot-head,
   .cat-mascot-eyes,
   .cat-mascot-rest-paw,
-  .cat-mascot-point-paw {
+  .cat-mascot-point-paw,
+  .voice-orb-3d,
+  .voice-ring-wave,
+  .voice-eq-bar,
+  .animate-badge-3d,
+  .animate-ping {
     animation: none !important;
   }
 

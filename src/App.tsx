@@ -212,6 +212,13 @@ export default function App() {
   useEffect(() => {
     document.documentElement.classList.add('dark');
     document.body.style.backgroundColor = '#000000';
+
+    const syncVisibilityPause = () => {
+      document.documentElement.classList.toggle('anim-paused', document.hidden);
+    };
+    syncVisibilityPause();
+    document.addEventListener('visibilitychange', syncVisibilityPause);
+    return () => document.removeEventListener('visibilitychange', syncVisibilityPause);
   }, []);
 
   useEffect(() => {
@@ -802,6 +809,37 @@ export default function App() {
     showToast(lang === 'hi' ? 'डेटा सफलतापूर्वक रिस्टोर हुआ!' : 'Backup restored successfully!');
   };
 
+  const handleClearAllData = () => {
+    triggerHaptic();
+    Object.values(STORAGE_KEYS).forEach((k) => {
+      if (k !== STORAGE_KEYS.LANG && k !== STORAGE_KEYS.SCENE && k !== STORAGE_KEYS.HAPTIC) {
+        localStorage.removeItem(k);
+      }
+    });
+    localStorage.removeItem('rr_support_tickets_v1');
+    setShop({
+      shopName: '',
+      ownerName: '',
+      phone: '',
+      address: '',
+      gstin: '',
+      upiId: '',
+      invoicePrefix: '',
+      termsAndConditions: '',
+    });
+    setBills([]);
+    setCustomers([]);
+    setTransactions([]);
+    setCatalog([]);
+    setSuppliers([]);
+    setSupplierTxs([]);
+    setCashbook([]);
+    setStaff([]);
+    setExpenses([]);
+    setLastBackupAt(null);
+    showToast(lang === 'hi' ? 'सभी स्थानीय रिकॉर्ड साफ़ किए गए' : 'All local records cleared');
+  };
+
   return (
     <div className="relative w-full min-h-screen bg-[#000000] text-zinc-100 overflow-x-hidden">
       {/* 1. Fixed Full-Screen 3D Canvas — cleanly unmounted/remounted via key on scene switch */}
@@ -818,10 +856,10 @@ export default function App() {
         activeToast={toastMessage}
       />
 
-      {/* Full-Viewport Responsive Main Content Area (single 60px bottom clearance above 52px nav) */}
+      {/* Full-Viewport Responsive Main Content Area (safe clearance above floating bottom nav) */}
       <main
         className="relative z-10 w-full max-w-3xl mx-auto px-3 pt-2"
-        style={{ paddingBottom: '60px' }}
+        style={{ paddingBottom: 'calc(76px + env(safe-area-inset-bottom))' }}
       >
         {isDailyBackupDue(
           bills.length > 0 ||
@@ -935,6 +973,7 @@ export default function App() {
               onToggleLanguage={handleToggleLanguage}
               onBackupExported={markBackupExported}
               onRestoreData={handleRestoreData}
+              onClearAllData={handleClearAllData}
             />
           )}
         </div>

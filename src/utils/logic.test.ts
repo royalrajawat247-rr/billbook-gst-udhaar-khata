@@ -46,8 +46,12 @@ import {
   URL_JOBREADY,
   URL_PUREPDF,
   URL_ROYAL_VAULT,
+  URL_RR_WEBSITE,
+  URL_STYLISH_FONTS,
   URL_TELEGRAM,
+  URL_WHATSAPP_CHANNEL,
 } from '../constants/ecosystem';
+import { buildBillPdfBlob, buildBillPdfBytes } from './billPdf';
 import { computeTiltAngles } from './tilt3d';
 
 test('Billing: calculates item amount with discount correctly', () => {
@@ -430,9 +434,58 @@ test('Ecosystem Constants: exact non-truncated URLs and support email', () => {
   assert.equal(URL_PUREPDF, 'https://purepdf-offline-pdf-scan-72f70.web.app/');
   assert.equal(URL_ROYAL_VAULT, 'https://calculator-royal-vault.web.app/');
   assert.equal(URL_DIGITAL_SEVA, 'https://rr-digital-seva.web.app/');
-  assert.equal(URL_INSTAGRAM, 'https://www.instagram.com/rrtechlabs_official?knvt=enFndXp4MTlqcWdy');
+  assert.equal(URL_STYLISH_FONTS, 'https://stylish-fonts-nicknames.web.app/');
+  assert.equal(URL_RR_WEBSITE, 'https://rr-tech-labs.web.app/');
+  assert.equal(URL_INSTAGRAM, 'https://instagram.com/rrtech_labs_official?fqnt=M2Roa2lvM2JwbW0x');
   assert.equal(URL_TELEGRAM, 'https://t.me/rrtechlabs_official');
+  assert.equal(URL_WHATSAPP_CHANNEL, 'https://whatsapp.com/channel/0029VbAJ6Hf7j6gE2eUF6a2Z');
   assert.equal(SUPPORT_EMAIL, 'royalrajawat247@gmail.com');
+});
+
+test('Bill PDF Snippet: generates valid PDF 1.4 invoice summary with GST and item lines', () => {
+  const bill: Bill = {
+    id: 'b-pdf-1',
+    invoiceNumber: 'INV-2026-088',
+    date: '2026-12-29',
+    customerName: 'Vikram Traders',
+    customerPhone: '9876543210',
+    items: [
+      { id: '1', name: 'Toor Dal 5kg', qty: 2, rate: 550, discountPercent: 0, amount: 1100 },
+    ],
+    subtotal: 1100,
+    discountTotal: 0,
+    taxType: 'GST',
+    taxRate: 5,
+    cgst: 27.5,
+    sgst: 27.5,
+    igst: 0,
+    totalAmount: 1155,
+    paymentStatus: 'UPI',
+    createdAt: 1,
+  };
+  const shop = {
+    shopName: 'Mahaveer Mart',
+    ownerName: 'Raj',
+    phone: '9876500000',
+    address: 'Jaipur',
+    gstin: '08ABCDE1234F1Z5',
+    upiId: 'mahaveer@upi',
+  };
+  const bytes = buildBillPdfBytes(bill, shop, 'en');
+  const text = new TextDecoder().decode(bytes);
+  assert.ok(text.startsWith('%PDF-1.4\n'));
+  assert.ok(text.includes('MAHAVEER MART'));
+  assert.ok(text.includes('INV-2026-088'));
+  assert.ok(text.includes('Toor Dal 5kg'));
+  assert.ok(text.includes('CGST \\(2.5%\\)'));
+  assert.ok(text.includes('SGST \\(2.5%\\)'));
+  assert.ok(text.includes('Rs. 1155.00'));
+  assert.ok(text.includes('\nxref\n'));
+  assert.ok(text.trimEnd().endsWith('%%EOF'));
+
+  const blob = buildBillPdfBlob(bill, shop, 'en');
+  assert.equal(blob.type, 'application/pdf');
+  assert.ok(blob.size > 400);
 });
 
 test('Tilt 3D: computes centered, edge-clamped (-6deg to 6deg), and zero-rect tilt angles accurately', () => {

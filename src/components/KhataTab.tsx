@@ -318,7 +318,8 @@ export const KhataTab: React.FC<KhataTabProps> = ({
             className="text-xl sm:text-2xl font-black text-emerald-400 font-mono block"
           />
           <p className="text-[10px] text-zinc-400 mt-1">
-            {summary.customersWithUdhaar} {isHi ? 'ग्राहकों पर बकाया' : 'customers owe you'}
+            <AnimatedCounter value={summary.customersWithUdhaar} isCurrency={false} durationMs={420} />{' '}
+            {isHi ? 'ग्राहकों पर बकाया' : 'customers owe you'}
           </p>
         </div>
 

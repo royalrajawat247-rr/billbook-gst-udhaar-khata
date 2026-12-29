@@ -24,17 +24,20 @@ export const TechLabsHubSheet: React.FC<TechLabsHubSheetProps> = ({ isOpen, onCl
         {/* Header */}
         <div className="flex items-center justify-between pb-3 border-b border-zinc-800">
           <div className="flex items-center gap-2.5 min-w-0">
-            <div
-              className="w-9 h-9 rounded-xl flex items-center justify-center font-black text-amber-50 text-sm shadow-lg border border-amber-300/50 flex-shrink-0"
-              style={{
-                background: 'linear-gradient(135deg, #fbbf24 0%, #d97706 45%, #9333ea 85%, #4c1d95 100%)',
-              }}
-            >
-              RR
+            <div className="w-10 h-10 rounded-xl bg-[#000000] border border-amber-300/45 shadow-lg overflow-hidden flex-shrink-0">
+              <img
+                src="/icons/brand_ledger.png"
+                alt="BillBook 3D Ledger"
+                width={40}
+                height={40}
+                className="w-full h-full object-cover"
+              />
             </div>
             <div className="min-w-0">
-              <h2 className="text-[18px] sm:text-[20px] font-bold tracking-tight text-white flex items-center gap-1.5 truncate">
-                {isHi ? 'आरआर टेक लैब्स हब' : 'RR Tech Labs Hub'}
+              <h2 className="text-[18px] sm:text-[20px] font-extrabold tracking-tight flex items-center gap-1.5 truncate">
+                <span className="text-rr-gradient">
+                  {isHi ? 'आरआर टेक लैब्स हब' : 'RR Tech Labs Hub'}
+                </span>
                 <Sparkles width={16} height={16} className="w-4 h-4 text-amber-400 flex-shrink-0" />
               </h2>
               <p className="text-xs text-zinc-400 truncate">

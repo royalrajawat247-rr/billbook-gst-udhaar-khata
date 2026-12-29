@@ -7,6 +7,7 @@ import {
   formatINR,
   getWhatsAppShareUrl,
 } from '../utils/billing';
+import { shareBillWithWhatsAppAndPdf } from '../utils/billPdf';
 import { renderThermalReceiptToDataUrl } from '../utils/businessTools';
 import { UpiQrImage } from './UpiQrImage';
 
@@ -28,6 +29,7 @@ export const PrintableReceiptModal: React.FC<PrintableReceiptModalProps> = ({
   const [format, setFormat] = useState<'thermal58' | 'thermal80' | 'a4'>('thermal58');
   const [showTextPreview, setShowTextPreview] = useState(false);
   const [copiedSummary, setCopiedSummary] = useState(false);
+  const [pdfNotice, setPdfNotice] = useState<string | null>(null);
   const isHi = lang === 'hi';
 
   if (!isOpen || !bill) return null;
@@ -48,7 +50,29 @@ export const PrintableReceiptModal: React.FC<PrintableReceiptModalProps> = ({
 
   const handleWhatsAppShare = () => {
     const url = getWhatsAppShareUrl(bill, shop, lang);
-    window.open(url, '_blank');
+    const link = document.createElement('a');
+    link.href = url;
+    link.target = '_blank';
+    link.rel = 'noopener noreferrer';
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+  };
+
+  const handleWhatsAppPdfShare = async () => {
+    const result = await shareBillWithWhatsAppAndPdf(bill, shop, lang);
+    if (result === 'shared-file') {
+      setPdfNotice(isHi ? 'PDF बिल शेयर शीट खुल गई' : 'PDF bill share sheet opened');
+    } else if (result === 'downloaded-pdf-and-whatsapp') {
+      setPdfNotice(
+        isHi
+          ? 'PDF सेव हुआ और व्हाट्सएप टेक्स्ट तैयार है'
+          : 'PDF saved & WhatsApp summary opened'
+      );
+    }
+    if (result !== 'cancelled') {
+      setTimeout(() => setPdfNotice(null), 3000);
+    }
   };
 
   const handleCopySummary = async () => {
@@ -452,14 +476,30 @@ export const PrintableReceiptModal: React.FC<PrintableReceiptModalProps> = ({
         )}
 
         {/* Action Buttons (no-print) */}
+        {pdfNotice && (
+          <div className="no-print mb-2 px-3 py-1.5 rounded-xl bg-cyan-950/60 border border-cyan-500/40 text-[11px] font-semibold text-cyan-200 text-center">
+            {pdfNotice}
+          </div>
+        )}
         <div className="no-print pt-3 border-t border-zinc-800 flex flex-wrap gap-2">
           <button
+            type="button"
             onClick={handleWhatsAppShare}
             className="flex-1 py-2.5 px-3 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-xs flex items-center justify-center gap-1.5 shadow-lg shadow-emerald-600/20 transition active:scale-95 whitespace-nowrap"
-            title={isHi ? 'व्हाट्सएप पर शेयर करें' : 'One-Tap WhatsApp Share'}
+            title={isHi ? 'व्हाट्सएप पर टेक्स्ट भेजें' : 'Share Formatted Text on WhatsApp'}
           >
             <Share2 width={16} height={16} className="w-4 h-4" />
-            <span>{isHi ? 'व्हाट्सएप भेजें' : 'WhatsApp Share'}</span>
+            <span>{isHi ? 'व्हाट्सएप टेक्स्ट' : 'WhatsApp Text'}</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={handleWhatsAppPdfShare}
+            className="flex-1 py-2.5 px-3 rounded-xl bg-gradient-to-r from-cyan-600 to-emerald-600 hover:from-cyan-500 hover:to-emerald-500 text-white font-bold text-xs flex items-center justify-center gap-1.5 shadow-lg shadow-cyan-600/20 transition active:scale-95 whitespace-nowrap"
+            title={isHi ? 'व्हाट्सएप पर PDF बिल भेजें' : 'Attach & Share PDF Snippet on WhatsApp'}
+          >
+            <FileText width={16} height={16} className="w-4 h-4" />
+            <span>{isHi ? 'व्हाट्सएप + PDF' : 'WhatsApp + PDF'}</span>
           </button>
 
           <button

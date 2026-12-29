@@ -12,6 +12,7 @@ import {
   Clock,
   Share2,
   Check,
+  FileText,
 } from 'lucide-react';
 import {
   Bill,
@@ -31,6 +32,7 @@ import {
   generateInvoiceNumber,
   getWhatsAppShareUrl,
 } from '../utils/billing';
+import { shareBillWithWhatsAppAndPdf } from '../utils/billPdf';
 import { filterCatalogSuggestions } from '../utils/businessTools';
 import { AnimatedCounter } from './AnimatedCounter';
 import { PeekCatMascot } from './PeekCatMascot';
@@ -243,13 +245,29 @@ export const BillsTab: React.FC<BillsTabProps> = ({
   };
 
   const [sharedBillId, setSharedBillId] = useState<string | null>(null);
+  const [pdfSharedBillId, setPdfSharedBillId] = useState<string | null>(null);
 
   const handleShareWhatsApp = async (b: Bill) => {
     await copyBillSummaryToClipboard(b, shop, lang);
     setSharedBillId(b.id);
     setTimeout(() => setSharedBillId(null), 2000);
     const url = getWhatsAppShareUrl(b, shop, lang);
-    window.open(url, '_blank');
+    const link = document.createElement('a');
+    link.href = url;
+    link.target = '_blank';
+    link.rel = 'noopener noreferrer';
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+  };
+
+  const handleShareWhatsAppPdf = async (b: Bill) => {
+    await copyBillSummaryToClipboard(b, shop, lang);
+    const res = await shareBillWithWhatsAppAndPdf(b, shop, lang);
+    if (res !== 'cancelled') {
+      setPdfSharedBillId(b.id);
+      setTimeout(() => setPdfSharedBillId(null), 2400);
+    }
   };
 
   const handleSubmitAndShare = (e?: React.FormEvent) => {
@@ -293,7 +311,13 @@ export const BillsTab: React.FC<BillsTabProps> = ({
 
     // Launch WhatsApp directly
     const url = getWhatsAppShareUrl(newBill, shop, lang);
-    window.open(url, '_blank');
+    const link = document.createElement('a');
+    link.href = url;
+    link.target = '_blank';
+    link.rel = 'noopener noreferrer';
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
 
     // Reset Form
     setCustomerName('');
@@ -357,7 +381,8 @@ export const BillsTab: React.FC<BillsTabProps> = ({
             className="text-sm sm:text-base font-black text-cyan-300 font-mono block mt-1"
           />
           <span className="text-[9px] text-zinc-400 block mt-0.5">
-            {bills.length} {isHi ? 'बिल' : 'Invoices'}
+            <AnimatedCounter value={bills.length} isCurrency={false} durationMs={420} />{' '}
+            {isHi ? 'बिल' : 'Invoices'}
           </span>
         </div>
 
@@ -393,7 +418,8 @@ export const BillsTab: React.FC<BillsTabProps> = ({
           <span className="text-[9px] text-zinc-400 block mt-0.5">
             {lowStockItems.length > 0 ? (
               <span className="text-rose-400 font-semibold">
-                ⚠ {lowStockItems.length} {isHi ? 'कम स्टॉक' : 'Low Stock'}
+                ⚠ <AnimatedCounter value={lowStockItems.length} isCurrency={false} durationMs={420} />{' '}
+                {isHi ? 'कम स्टॉक' : 'Low Stock'}
               </span>
             ) : (
               isHi ? 'खाते में दर्ज' : 'In Khata'
@@ -1052,19 +1078,35 @@ export const BillsTab: React.FC<BillsTabProps> = ({
                       </button>
                     )}
 
-                    {/* One-Tap WhatsApp Share */}
+                    {/* One-Tap WhatsApp Formatted Text Share */}
                     <button
                       type="button"
                       onClick={() => handleShareWhatsApp(b)}
                       className="p-1.5 rounded-lg bg-emerald-500/15 hover:bg-emerald-500/25 text-emerald-400 border border-emerald-500/35 transition active:scale-95 flex items-center justify-center"
-                      title={isHi ? 'व्हाट्सएप पर बिल भेजें' : 'Share on WhatsApp'}
-                      aria-label={`Share ${b.invoiceNumber} on WhatsApp`}
+                      title={isHi ? 'व्हाट्सएप टेक्स्ट सारांश भेजें' : 'Share Formatted Text on WhatsApp'}
+                      aria-label={`Share ${b.invoiceNumber} text on WhatsApp`}
                     >
                       {sharedBillId === b.id ? (
                         <Check width={16} height={16} className="w-3.5 h-3.5 text-emerald-300" />
                       ) : (
                         <Share2 width={16} height={16} className="w-3.5 h-3.5" />
                       )}
+                    </button>
+
+                    {/* Direct WhatsApp + PDF Snippet Share */}
+                    <button
+                      type="button"
+                      onClick={() => handleShareWhatsAppPdf(b)}
+                      className="px-2 py-1 rounded-lg bg-cyan-500/15 hover:bg-cyan-500/25 text-cyan-300 border border-cyan-500/35 transition active:scale-95 flex items-center gap-1 text-[10px] font-bold"
+                      title={isHi ? 'व्हाट्सएप पर PDF व सारांश भेजें' : 'Share PDF Snippet & Summary via WhatsApp'}
+                      aria-label={`Share ${b.invoiceNumber} PDF on WhatsApp`}
+                    >
+                      {pdfSharedBillId === b.id ? (
+                        <Check width={16} height={16} className="w-3.5 h-3.5 text-emerald-300" />
+                      ) : (
+                        <FileText width={16} height={16} className="w-3.5 h-3.5" />
+                      )}
+                      <span>PDF</span>
                     </button>
 
                     {/* Print & Share */}

@@ -50,13 +50,22 @@ export const Scene3DCanvas: React.FC<Scene3DCanvasProps> = ({ sceneMode }) => {
     resize();
     window.addEventListener('resize', resize);
 
-    const handleVisibility = () => {
-      isPaused = document.visibilityState === 'hidden';
+    const motionQuery =
+      typeof window !== 'undefined' && typeof window.matchMedia === 'function'
+        ? window.matchMedia('(prefers-reduced-motion: reduce)')
+        : null;
+    isPaused = document.hidden || Boolean(motionQuery?.matches);
+
+    const updatePauseState = () => {
+      isPaused = document.hidden || Boolean(motionQuery?.matches);
       if (!isPaused) {
         lastTime = performance.now();
       }
     };
-    document.addEventListener('visibilitychange', handleVisibility);
+    document.addEventListener('visibilitychange', updatePauseState);
+    if (motionQuery?.addEventListener) {
+      motionQuery.addEventListener('change', updatePauseState);
+    }
 
     // ==========================================
     // SCENE 1: COSMIC GALAXY
@@ -466,7 +475,10 @@ export const Scene3DCanvas: React.FC<Scene3DCanvasProps> = ({ sceneMode }) => {
       cancelAnimationFrame(animationFrameId);
       if (timerId !== null) clearTimeout(timerId);
       window.removeEventListener('resize', resize);
-      document.removeEventListener('visibilitychange', handleVisibility);
+      document.removeEventListener('visibilitychange', updatePauseState);
+      if (motionQuery?.removeEventListener) {
+        motionQuery.removeEventListener('change', updatePauseState);
+      }
     };
   }, [sceneMode]);
 
