@@ -1,12 +1,17 @@
 // Service Worker for BillBook: GST & Udhaar Khata
-const CACHE_NAME = 'billbook-cache-v2';
+const CACHE_NAME = 'billbook-cache-v3';
 const PRECACHE_URLS = [
   '/',
   '/index.html',
+  '/manifest.webmanifest',
   '/manifest.json',
+  '/pwa-192x192.png',
+  '/pwa-512x512.png',
+  '/pwa-maskable-512x512.png',
+  '/apple-touch-icon.png',
+  '/favicon.png',
+  '/splash-emblem.png',
   '/icons/brand_ledger.png',
-  '/icons/icon-192.png',
-  '/icons/icon-512.png',
 ];
 
 self.addEventListener('install', (event) => {

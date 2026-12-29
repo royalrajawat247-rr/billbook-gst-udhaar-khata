@@ -23,6 +23,7 @@ import {
   VoiceParsedIntent,
 } from './types';
 import { Scene3DCanvas } from './components/Scene3DCanvas';
+import { SplashScreen } from './components/SplashScreen';
 import { StickyHeader } from './components/StickyHeader';
 import { BottomNav, TabType } from './components/BottomNav';
 import { BillsTab } from './components/BillsTab';
@@ -842,6 +843,9 @@ export default function App() {
 
   return (
     <div className="relative w-full min-h-screen bg-[#000000] text-zinc-100 overflow-x-hidden">
+      {/* 0. Cold-Launch Opening Splash Screen (1500ms display + 300ms smooth fade) */}
+      <SplashScreen />
+
       {/* 1. Fixed Full-Screen 3D Canvas — cleanly unmounted/remounted via key on scene switch */}
       <Scene3DCanvas key={sceneMode} sceneMode={sceneMode} />
 

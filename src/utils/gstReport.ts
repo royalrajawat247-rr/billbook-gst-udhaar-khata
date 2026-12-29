@@ -227,3 +227,39 @@ export function buildMonthlyGstCsv(
 
   return lines.join('\n');
 }
+
+export type TaxComponentKey = 'CGST' | 'SGST' | 'IGST';
+
+export interface TaxComponentComparisonItem {
+  key: TaxComponentKey;
+  amount: number;
+  sharePercent: number;
+  relativeBarPercent: number;
+}
+
+export function computeTaxComponentComparison(
+  summary: Pick<MonthlyGstSummary, 'totalCgst' | 'totalSgst' | 'totalIgst' | 'netTotalGst'>
+): TaxComponentComparisonItem[] {
+  const cgst = round2(Math.max(0, summary.totalCgst || 0));
+  const sgst = round2(Math.max(0, summary.totalSgst || 0));
+  const igst = round2(Math.max(0, summary.totalIgst || 0));
+  const totalTax = round2(cgst + sgst + igst);
+  const maxComponent = Math.max(cgst, sgst, igst);
+
+  const items: Array<{ key: TaxComponentKey; amount: number }> = [
+    { key: 'CGST', amount: cgst },
+    { key: 'SGST', amount: sgst },
+    { key: 'IGST', amount: igst },
+  ];
+
+  return items.map((item) => ({
+    key: item.key,
+    amount: item.amount,
+    sharePercent: totalTax > 0 ? Math.round((item.amount / totalTax) * 1000) / 10 : 0,
+    relativeBarPercent:
+      maxComponent > 0 && item.amount > 0
+        ? Math.max(4, Math.round((item.amount / maxComponent) * 100))
+        : 0,
+  }));
+}
+

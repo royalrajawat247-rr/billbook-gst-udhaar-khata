@@ -5,6 +5,7 @@ import { formatINR } from '../utils/billing';
 import {
   buildMonthlyGstCsv,
   computeMonthlyGstSummary,
+  computeTaxComponentComparison,
   getAvailableGstMonths,
 } from '../utils/gstReport';
 import { computeTiltAngles } from '../utils/tilt3d';
@@ -117,6 +118,7 @@ export const MonthlyGstSummaryCard: React.FC<MonthlyGstSummaryCardProps> = ({
     () => computeMonthlyGstSummary(bills, selectedMonth),
     [bills, selectedMonth]
   );
+  const taxComparison = useMemo(() => computeTaxComponentComparison(summary), [summary]);
 
   const handleExportCsv = () => {
     const csv = buildMonthlyGstCsv(summary, shop);
@@ -280,6 +282,98 @@ export const MonthlyGstSummaryCard: React.FC<MonthlyGstSummaryCardProps> = ({
             <AnimatedCounter value={summary.totalGrossSales} durationMs={420} /> ({summary.totalInvoices})
           </span>
         </TaxReportTiltCard>
+      </div>
+
+      {/* Visual Breakdown Chart Comparing CGST, SGST, and IGST Totals */}
+      <div
+        className="rounded-xl bg-zinc-950/75 border border-zinc-800 p-2.5 space-y-2"
+        aria-label={isHi ? 'CGST, SGST व IGST तुलना चार्ट' : 'CGST, SGST, and IGST Comparison Chart'}
+        data-testid="tax-component-comparison-chart"
+      >
+        <div className="flex items-center justify-between text-[10px] font-bold text-zinc-300 uppercase">
+          <span>
+            {isHi ? 'CGST बनाम SGST बनाम IGST तुलना' : 'CGST vs SGST vs IGST Tax Split'}
+          </span>
+          <span className="font-mono tabular-nums text-emerald-300">
+            {formatINR(summary.netTotalGst)}
+          </span>
+        </div>
+
+        {/* Proportional Tax Split Strip */}
+        <div className="h-2.5 w-full rounded-full bg-zinc-900 overflow-hidden flex border border-zinc-800">
+          {summary.netTotalGst <= 0 ? (
+            <div className="w-full h-full bg-zinc-800/60" />
+          ) : (
+            taxComparison.map((comp) => {
+              if (comp.amount <= 0) return null;
+              const segColor =
+                comp.key === 'CGST'
+                  ? 'bg-sky-400'
+                  : comp.key === 'SGST'
+                  ? 'bg-purple-400'
+                  : 'bg-amber-400';
+              return (
+                <div
+                  key={comp.key}
+                  className={`h-full ${segColor} transition-all duration-300`}
+                  style={{ width: `${Math.max(2, comp.sharePercent)}%` }}
+                  title={`${comp.key}: ${formatINR(comp.amount)} (${comp.sharePercent}%)`}
+                />
+              );
+            })
+          )}
+        </div>
+
+        {/* Individual CGST / SGST / IGST Comparative Bars */}
+        <div className="space-y-1.5">
+          {taxComparison.map((comp) => {
+            const palette =
+              comp.key === 'CGST'
+                ? {
+                    bar: 'from-sky-400 to-cyan-500',
+                    badge: 'bg-sky-500/15 text-sky-300 border-sky-500/35',
+                    sub: isHi ? 'केंद्रीय कर (राज्य के भीतर)' : 'Central GST (Intra-State)',
+                  }
+                : comp.key === 'SGST'
+                ? {
+                    bar: 'from-purple-400 to-fuchsia-500',
+                    badge: 'bg-purple-500/15 text-purple-300 border-purple-500/35',
+                    sub: isHi ? 'राज्य कर (राज्य के भीतर)' : 'State GST (Intra-State)',
+                  }
+                : {
+                    bar: 'from-amber-400 to-orange-500',
+                    badge: 'bg-amber-500/15 text-amber-300 border-amber-500/35',
+                    sub: isHi ? 'एकीकृत कर (अंतर-राज्यीय)' : 'Integrated GST (Inter-State)',
+                  };
+
+            return (
+              <div key={comp.key} className="space-y-0.5 text-[11px]">
+                <div className="flex items-center justify-between gap-2">
+                  <div className="flex items-center gap-1.5 min-w-0">
+                    <span
+                      className={`px-1.5 py-0.5 rounded border font-mono font-bold text-[10px] ${palette.badge}`}
+                    >
+                      {comp.key}
+                    </span>
+                    <span className="text-[10px] text-zinc-400 truncate">{palette.sub}</span>
+                  </div>
+                  <div className="font-mono tabular-nums font-bold text-white flex items-center gap-1.5 flex-shrink-0">
+                    <span>{formatINR(comp.amount)}</span>
+                    <span className="text-[10px] text-zinc-400 w-11 text-right">
+                      {comp.sharePercent}%
+                    </span>
+                  </div>
+                </div>
+                <div className="h-1.5 w-full rounded-full bg-zinc-900 overflow-hidden">
+                  <div
+                    className={`h-full rounded-full bg-gradient-to-r ${palette.bar} transition-all duration-300`}
+                    style={{ width: `${comp.relativeBarPercent}%` }}
+                  />
+                </div>
+              </div>
+            );
+          })}
+        </div>
       </div>
 
       {/* Visual Breakdown Chart of Sales by GST Slab (0%, 5%, 12%, 18%, 28%) */}

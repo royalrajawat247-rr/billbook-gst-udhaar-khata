@@ -37,6 +37,7 @@ import { getCustomerInitials, isValidPhotoDataUrl } from './photoUtils';
 import {
   buildMonthlyGstCsv,
   computeMonthlyGstSummary,
+  computeTaxComponentComparison,
   getAvailableGstMonths,
 } from './gstReport';
 import {
@@ -746,3 +747,28 @@ test('Khata Overdue Only Filter: isolates strictly customers past their due date
     ['o1']
   );
 });
+
+test('Monthly GST Comparison: compares CGST, SGST, and IGST totals and share percentages accurately', () => {
+  const split = computeTaxComponentComparison({
+    totalCgst: 450,
+    totalSgst: 450,
+    totalIgst: 100,
+    netTotalGst: 1000,
+  });
+  assert.equal(split.length, 3);
+  assert.deepEqual(split[0], { key: 'CGST', amount: 450, sharePercent: 45, relativeBarPercent: 100 });
+  assert.deepEqual(split[1], { key: 'SGST', amount: 450, sharePercent: 45, relativeBarPercent: 100 });
+  assert.deepEqual(split[2], { key: 'IGST', amount: 100, sharePercent: 10, relativeBarPercent: 22 });
+
+  const zeroSplit = computeTaxComponentComparison({
+    totalCgst: 0,
+    totalSgst: 0,
+    totalIgst: 0,
+    netTotalGst: 0,
+  });
+  assert.deepEqual(
+    zeroSplit.map((z) => z.relativeBarPercent),
+    [0, 0, 0]
+  );
+});
+

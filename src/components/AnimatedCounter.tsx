@@ -76,8 +76,8 @@ export const AnimatedCounter: React.FC<AnimatedCounterProps> = ({
         return;
       }
 
-      const elapsed = now - startTime;
-      const progress = durationMs <= 0 ? 1 : Math.min(1, elapsed / durationMs);
+      const elapsed = Math.max(0, now - startTime);
+      const progress = durationMs <= 0 ? 1 : Math.max(0, Math.min(1, elapsed / durationMs));
       // Ease out cubic for smooth currency tally settle
       const eased = 1 - Math.pow(1 - progress, 3);
       const current = startVal + (endVal - startVal) * eased;
