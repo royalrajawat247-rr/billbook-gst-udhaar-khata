@@ -143,9 +143,8 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
   const [isClearModalOpen, setIsClearModalOpen] = useState(false);
 
   // PWA Install Hook
-  const { isInstallable, isInstalled, isIOS, install } = usePWAInstall();
+  const { isInstalled, isIOS, deferredPrompt, install } = usePWAInstall();
   const [showIOSGuide, setShowIOSGuide] = useState(false);
-  const [installTip, setInstallTip] = useState<string | null>(null);
 
   useEffect(() => {
     if (!isTicketModalOpen) return;
@@ -976,19 +975,11 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
             ) : (
               <button
                 type="button"
-                onClick={() => {
-                  if (isInstallable && install) {
-                    install();
-                    setInstallTip(null);
+                onClick={async () => {
+                  if (deferredPrompt) {
+                    await install();
                   } else if (isIOS) {
                     setShowIOSGuide(true);
-                  } else {
-                    setInstallTip(
-                      isHi
-                        ? 'ब्राउज़र मेनू (3 बिंदु) -> ऐप इंस्टॉल करें या होम स्क्रीन पर जोड़ें'
-                        : 'Browser menu (3 dots) -> Install app / Add to Home screen'
-                    );
-                    setTimeout(() => setInstallTip(null), 5000);
                   }
                 }}
                 className="btn-3d-pill text-[11px] px-4 h-9 bg-emerald-600 hover:bg-emerald-500 text-white font-bold flex-shrink-0"
@@ -997,11 +988,6 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
               </button>
             )}
           </div>
-          {installTip && (
-            <p className="mt-2 px-2.5 py-1.5 rounded-lg bg-emerald-950/50 border border-emerald-500/30 text-[10px] text-emerald-300 font-medium">
-              {installTip}
-            </p>
-          )}
         </div>
 
         {/* Row 4: Share App Button */}
