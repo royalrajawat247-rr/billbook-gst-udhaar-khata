@@ -37,6 +37,7 @@ import {
 } from '../constants/ecosystem';
 import { EcosystemBoxes } from './EcosystemBoxes';
 import { DEFAULT_OVERDUE_CREDIT_THRESHOLD, resolveOverdueCreditThreshold } from '../utils/khata';
+import { APP_ICONS } from '../assets/icons';
 
 interface SupportTicketRecord {
   id: string;
@@ -377,7 +378,7 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
   const disclosureItems = [
     {
       id: 'privacy',
-      iconSrc: '/icons/pro_backup.png',
+      iconSrc: APP_ICONS.proBackup,
       ring: 'from-emerald-400 to-cyan-500',
       title: isHi ? '100% ऑन-डिवाइस प्राइवेसी पॉलिसी' : '100% On-Device Privacy Policy',
       subtitle: isHi ? 'प्रभावी तिथि: 29 दिसंबर 2026' : 'Effective Date: December 29, 2026',
@@ -403,7 +404,7 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
     },
     {
       id: 'terms',
-      iconSrc: '/icons/pro_gst_bills.png',
+      iconSrc: APP_ICONS.proGstBills,
       ring: 'from-cyan-400 to-purple-500',
       title: isHi ? 'नियम व शर्तें (Terms & Conditions)' : 'Terms & Conditions',
       subtitle: isHi ? 'उपयोग दिशानिर्देश और लाइसेंस' : 'Usage License & Shopkeeper Guidelines',
@@ -424,7 +425,7 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
     },
     {
       id: 'disclaimer',
-      iconSrc: '/icons/pro_upi_qr.png',
+      iconSrc: APP_ICONS.proUpiQr,
       ring: 'from-amber-400 to-orange-500',
       title: isHi ? 'अस्वीकरण (Disclaimer)' : 'Disclaimer',
       subtitle: isHi ? 'कर, चार्टर्ड एकाउंटेंट व UPI सत्यापन' : 'Tax Filing & UPI Settlement Notice',
@@ -445,7 +446,7 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
     },
     {
       id: 'data-safety',
-      iconSrc: '/icons/set_json.png',
+      iconSrc: APP_ICONS.setJson,
       ring: 'from-rose-500 to-amber-500',
       title: isHi ? 'डेटा सुरक्षा व स्थानीय रिकॉर्ड साफ़ करें' : 'Data Safety & Clear Local Records',
       subtitle: isHi ? 'बैकअप या फ़ोन डेटा रीसेट विकल्प' : 'Safely wipe local device storage',
@@ -469,7 +470,7 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
     },
     {
       id: 'about',
-      iconSrc: '/icons/app_rr_hub.png',
+      iconSrc: APP_ICONS.appRrHub,
       ring: 'from-purple-500 to-cyan-400',
       title: isHi ? 'RR Tech Labs v3.0 के बारे में' : 'About RR Tech Labs v3.0',
       subtitle: isHi ? 'आधिकारिक वेबसाइट और चैनल्स' : 'Official Studio Portal & Channels',
@@ -524,7 +525,7 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
     },
     {
       id: 'direct-support',
-      iconSrc: '/icons/mail_support.png',
+      iconSrc: APP_ICONS.mailSupport,
       ring: 'from-amber-400 to-yellow-500',
       title: isHi ? 'डायरेक्ट सपोर्ट व बग रिपोर्ट' : 'Direct Support & Bug Report',
       subtitle: SUPPORT_EMAIL,
@@ -555,7 +556,7 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
     },
     {
       id: 'faqs',
-      iconSrc: '/icons/set_language.png',
+      iconSrc: APP_ICONS.setLanguage,
       ring: 'from-sky-400 to-emerald-400',
       title: isHi ? 'अक्सर पूछे जाने वाले सवाल (4 FAQs)' : 'Frequently Asked Questions (4 FAQs)',
       subtitle: isHi ? 'ऑफ़लाइन सुरक्षा, UPI QR, व्हाट्सएप व बैकअप' : 'Offline Vault, UPI QR, WhatsApp & Backup',
@@ -573,7 +574,7 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
   ];
 
   return (
-    <div className="space-y-2.5">
+    <div className="space-y-2.5 pb-[112px]">
       {/* 1. MULTI-COLOR HERO ENGINE BOX */}
       <div className="relative overflow-hidden rounded-2xl border border-purple-500/35 p-3 shadow-2xl text-zinc-100 bg-[#08090f]/90 backdrop-blur-md">
         <div className="relative z-10 flex items-start justify-between gap-2">
@@ -604,10 +605,12 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
         <div className="relative z-10 grid grid-cols-2 gap-2 mt-3.5">
           <div className="p-2.5 rounded-xl bg-zinc-950/80 border border-zinc-800 flex items-center gap-2.5 hover:border-cyan-500/40 transition">
             <img
-              src="/icons/pro_gst_bills.png"
+              src={APP_ICONS.proGstBills}
               alt="GST & Non-GST Bills"
               width={36}
               height={36}
+              loading="eager"
+              decoding="sync"
               className="w-9 h-9 rounded-xl object-cover bg-[#000000] flex-shrink-0"
             />
             <span className="text-[11px] font-semibold text-zinc-200 leading-tight">
@@ -617,10 +620,12 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
 
           <div className="p-2.5 rounded-xl bg-zinc-950/80 border border-zinc-800 flex items-center gap-2.5 hover:border-purple-500/40 transition">
             <img
-              src="/icons/pro_voice.png"
+              src={APP_ICONS.proVoice}
               alt="Smart Voice Entry"
               width={36}
               height={36}
+              loading="eager"
+              decoding="sync"
               className="w-9 h-9 rounded-xl object-cover bg-[#000000] flex-shrink-0"
             />
             <span className="text-[11px] font-semibold text-zinc-200 leading-tight">
@@ -630,10 +635,12 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
 
           <div className="p-2.5 rounded-xl bg-zinc-950/80 border border-zinc-800 flex items-center gap-2.5 hover:border-amber-500/40 transition">
             <img
-              src="/icons/pro_upi_qr.png"
+              src={APP_ICONS.proUpiQr}
               alt="Exact UPI QR"
               width={36}
               height={36}
+              loading="eager"
+              decoding="sync"
               className="w-9 h-9 rounded-xl object-cover bg-[#000000] flex-shrink-0"
             />
             <span className="text-[11px] font-semibold text-zinc-200 leading-tight">
@@ -643,10 +650,12 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
 
           <div className="p-2.5 rounded-xl bg-zinc-950/80 border border-zinc-800 flex items-center gap-2.5 hover:border-emerald-500/40 transition">
             <img
-              src="/icons/pro_khata.png"
+              src={APP_ICONS.proKhata}
               alt="Offline Khata"
               width={36}
               height={36}
+              loading="eager"
+              decoding="sync"
               className="w-9 h-9 rounded-xl object-cover bg-[#000000] flex-shrink-0"
             />
             <span className="text-[11px] font-semibold text-zinc-200 leading-tight">
@@ -659,10 +668,12 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
         <div className="relative z-10 mt-2 p-2.5 rounded-xl bg-zinc-950/85 border border-zinc-800 flex items-center justify-between gap-2 hover:border-blue-500/40 transition">
           <div className="flex items-center gap-2.5 min-w-0">
             <img
-              src="/icons/pro_backup.png"
+              src={APP_ICONS.proBackup}
               alt="Instant Backup"
               width={38}
               height={38}
+              loading="eager"
+              decoding="sync"
               className="w-9 h-9 sm:w-10 sm:h-10 rounded-xl object-cover bg-[#000000] flex-shrink-0"
             />
             <div className="min-w-0">
@@ -860,10 +871,12 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
         >
           <div className="flex items-center gap-2.5">
             <img
-              src="/icons/set_haptic.png"
+              src={APP_ICONS.setHaptic}
               alt="Haptic Feedback"
               width={38}
               height={38}
+              loading="eager"
+              decoding="sync"
               className="w-9 h-9 sm:w-10 sm:h-10 rounded-xl object-cover bg-[#000000] flex-shrink-0"
             />
             <div>
@@ -896,10 +909,12 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
         >
           <div className="flex items-center gap-2.5">
             <img
-              src="/icons/set_language.png"
+              src={APP_ICONS.setLanguage}
               alt="Language (English / हिंदी)"
               width={38}
               height={38}
+              loading="eager"
+              decoding="sync"
               className="w-9 h-9 sm:w-10 sm:h-10 rounded-xl object-cover bg-[#000000] flex-shrink-0"
             />
             <div>
@@ -931,10 +946,12 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
           <div className="flex items-center justify-between gap-2">
             <div className="flex items-center gap-2.5">
               <img
-                src="/icons/set_pwa.png"
+                src={APP_ICONS.setPwa}
                 alt="1-Tap PWA App Install"
                 width={38}
                 height={38}
+                loading="eager"
+                decoding="sync"
                 className="w-9 h-9 sm:w-10 sm:h-10 rounded-xl object-cover bg-[#000000] flex-shrink-0"
               />
               <div>
@@ -995,10 +1012,12 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
         >
           <div className="flex items-center gap-2.5">
             <img
-              src="/icons/set_share.png"
+              src={APP_ICONS.setShare}
               alt="Share App"
               width={38}
               height={38}
+              loading="eager"
+              decoding="sync"
               className="w-9 h-9 sm:w-10 sm:h-10 rounded-xl object-cover bg-[#000000] flex-shrink-0"
             />
             <div>
@@ -1020,10 +1039,12 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
           <div className="flex items-center justify-between pb-2 border-b border-zinc-800 gap-2">
             <div className="flex items-center gap-2.5 min-w-0">
               <img
-                src="/icons/set_json.png"
+                src={APP_ICONS.setJson}
                 alt="JSON Backup & Restore"
                 width={38}
                 height={38}
+                loading="eager"
+                decoding="sync"
                 className="w-9 h-9 sm:w-10 sm:h-10 rounded-xl object-cover bg-[#000000] flex-shrink-0"
               />
               <span className="text-xs font-bold text-white truncate">
@@ -1086,10 +1107,12 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
         <div className="flex items-center justify-between pb-2.5 border-b border-zinc-800 gap-2">
           <div className="flex items-center gap-2.5 min-w-0">
             <img
-              src="/icons/mail_support.png"
+              src={APP_ICONS.mailSupport}
               alt="RR Tech Labs 24/7 Support"
               width={40}
               height={40}
+              loading="eager"
+              decoding="sync"
               className="w-10 h-10 rounded-xl object-cover bg-[#000000] border border-amber-400/35 flex-shrink-0"
             />
             <div className="min-w-0">
@@ -1215,6 +1238,8 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
                         alt={item.title}
                         width={36}
                         height={36}
+                        loading="eager"
+                        decoding="sync"
                         className="w-9 h-9 rounded-[10px] object-cover bg-[#000000] block"
                       />
                     </div>
@@ -1289,10 +1314,12 @@ export const SettingsTab: React.FC<SettingsTabProps> = ({
               <div className="flex items-center justify-between gap-2 pb-2.5 border-b border-zinc-800">
                 <div className="flex items-center gap-2.5 min-w-0">
                   <img
-                    src="/icons/mail_support.png"
+                    src={APP_ICONS.mailSupport}
                     alt="Instant Ticket Desk"
                     width={36}
                     height={36}
+                    loading="eager"
+                    decoding="sync"
                     className="w-9 h-9 rounded-xl object-cover bg-[#000000] flex-shrink-0"
                   />
                   <div className="min-w-0">

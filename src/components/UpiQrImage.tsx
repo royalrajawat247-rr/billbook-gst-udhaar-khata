@@ -56,6 +56,8 @@ export const UpiQrImage: React.FC<UpiQrImageProps> = ({
       alt={`UPI QR ${cleanUpi}`}
       width={size}
       height={size}
+      loading="eager"
+      decoding="sync"
       style={{ width: `${size}px`, height: `${size}px` }}
       className={`rounded border border-zinc-300 bg-white p-0.5 object-contain ${className}`}
     />

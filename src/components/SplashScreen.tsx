@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { Check } from 'lucide-react';
+import { APP_ICONS } from '../assets/icons';
 
 const SPLASH_FEATURES = [
   'GST & Non-GST Instant Invoices',
@@ -55,10 +56,12 @@ export const SplashScreen: React.FC = () => {
       {/* Centerpiece Logo, Title, Subtitle & Compact Smoked-Glass Feature Box */}
       <div className="w-full max-w-sm flex flex-col items-center text-center">
         <img
-          src="/splash-emblem.png"
+          src={APP_ICONS.splashEmblem}
           alt="BillBook 3D Ledger Emblem"
           width={116}
           height={116}
+          loading="eager"
+          decoding="sync"
           className="w-[116px] h-[116px] object-contain block mb-4"
         />
 

@@ -10,6 +10,7 @@ import {
   URL_TELEGRAM,
   URL_WHATSAPP_CHANNEL,
 } from '../constants/ecosystem';
+import { APP_ICONS } from '../assets/icons';
 
 interface EcosystemBoxesProps {
   lang: Language;
@@ -24,7 +25,7 @@ export const EcosystemBoxes: React.FC<EcosystemBoxesProps> = ({ lang }) => {
       handle: '@rrtech_labs_official',
       cta: isHi ? 'फ़ॉलो ↗' : 'Follow ↗',
       url: URL_INSTAGRAM,
-      iconSrc: '/icons/social_instagram.png',
+      iconSrc: APP_ICONS.socialInstagram,
       ringGradient: 'from-pink-500 via-orange-400 to-purple-500',
       borderClass: 'border-pink-500/30 hover:border-pink-400/60',
       pillClass: 'bg-pink-500/20 text-pink-200 border-pink-400/40',
@@ -34,7 +35,7 @@ export const EcosystemBoxes: React.FC<EcosystemBoxesProps> = ({ lang }) => {
       handle: '@rrtechlabs_official',
       cta: isHi ? 'जुड़ें ↗' : 'Join ↗',
       url: URL_TELEGRAM,
-      iconSrc: '/icons/social_telegram.png',
+      iconSrc: APP_ICONS.socialTelegram,
       ringGradient: 'from-sky-400 via-cyan-400 to-blue-500',
       borderClass: 'border-sky-500/30 hover:border-sky-400/60',
       pillClass: 'bg-sky-500/20 text-sky-200 border-sky-400/40',
@@ -44,7 +45,7 @@ export const EcosystemBoxes: React.FC<EcosystemBoxesProps> = ({ lang }) => {
       handle: 'RR Tech Labs Updates',
       cta: isHi ? 'जुड़ें ↗' : 'Join ↗',
       url: URL_WHATSAPP_CHANNEL,
-      iconSrc: '/icons/social_whatsapp.png',
+      iconSrc: APP_ICONS.socialWhatsapp,
       ringGradient: 'from-emerald-400 via-teal-400 to-green-500',
       borderClass: 'border-emerald-500/30 hover:border-emerald-400/60',
       pillClass: 'bg-emerald-500/20 text-emerald-200 border-emerald-400/40',
@@ -56,19 +57,19 @@ export const EcosystemBoxes: React.FC<EcosystemBoxesProps> = ({ lang }) => {
     {
       title: isHi ? 'JobReady CV मेकर' : 'JobReady CV Maker',
       subtitle: isHi ? 'रिज्यूमे और सीवी मेकर' : 'Resume & CV Maker',
-      iconSrc: '/icons/app_jobready.png',
+      iconSrc: APP_ICONS.appJobready,
       link: URL_JOBREADY,
     },
     {
       title: isHi ? 'PurePDF स्कैनर और एडिटर' : 'PurePDF Scanner & Editor',
       subtitle: isHi ? 'ऑफ़लाइन पीडीएफ और डॉक्यूमेंट स्कैन' : 'Offline PDF & Document Scan',
-      iconSrc: '/icons/app_purepdf.png',
+      iconSrc: APP_ICONS.appPurepdf,
       link: URL_PUREPDF,
     },
     {
       title: isHi ? 'Royal Calculator वॉल्ट' : 'Royal Calculator Vault',
       subtitle: isHi ? 'कैलकुलेटर और सुरक्षित वॉल्ट' : 'Calculator & Secret Vault',
-      iconSrc: '/icons/app_royal_vault.png',
+      iconSrc: APP_ICONS.appRoyalVault,
       link: URL_ROYAL_VAULT,
     },
     {
@@ -76,13 +77,13 @@ export const EcosystemBoxes: React.FC<EcosystemBoxesProps> = ({ lang }) => {
       subtitle: isHi
         ? 'स्वतंत्र नागरिक गाइड (सरकारी वेबसाइट नहीं)'
         : 'Independent citizen guide (not a government site)',
-      iconSrc: '/icons/app_digital_seva.png',
+      iconSrc: APP_ICONS.appDigitalSeva,
       link: URL_DIGITAL_SEVA,
     },
     {
       title: isHi ? 'Stylish Fonts व निकनेम' : 'Stylish Fonts & Nicknames',
       subtitle: isHi ? 'यूनिकोड बायो व फैंसी स्टाइल टेक्स्ट' : 'Fancy Unicode Fonts & Bio Studio',
-      iconSrc: '/icons/app_stylish_fonts.png',
+      iconSrc: APP_ICONS.appStylishFonts,
       link: URL_STYLISH_FONTS,
     },
   ];
@@ -91,22 +92,22 @@ export const EcosystemBoxes: React.FC<EcosystemBoxesProps> = ({ lang }) => {
     {
       title: 'MusiAmp',
       subtitle: isHi ? 'ऑफ़लाइन 3D ऑडियो व बास प्लेयर' : '3D Offline Music & Bass Pro',
-      iconSrc: '/icons/app_musiamp.png',
+      iconSrc: APP_ICONS.appMusiamp,
     },
     {
       title: 'AstroVani: Desi Tarot & Kundli AI',
       subtitle: isHi ? 'टैरो और कुंडली मार्गदर्शन' : 'Desi Tarot & Kundli AI',
-      iconSrc: '/icons/app_astrovani.png',
+      iconSrc: APP_ICONS.appAstrovani,
     },
     {
       title: 'RR QuickTools Hub',
       subtitle: isHi ? 'दैनिक ऑफ़लाइन यूटिलिटी पैक्स' : 'Offline Daily Utilities Hub',
-      iconSrc: '/icons/app_quicktools.png',
+      iconSrc: APP_ICONS.appQuicktools,
     },
     {
       title: 'Royal Ludo: Apex Edition',
       subtitle: isHi ? '3D बोर्ड गेम अनुभव' : '3D Classic Board Game',
-      iconSrc: '/icons/app_royal_ludo.png',
+      iconSrc: APP_ICONS.appRoyalLudo,
     },
   ];
 
@@ -154,6 +155,8 @@ export const EcosystemBoxes: React.FC<EcosystemBoxesProps> = ({ lang }) => {
                     alt={ch.name}
                     width={38}
                     height={38}
+                    loading="eager"
+                    decoding="sync"
                     className="w-[38px] h-[38px] rounded-[10px] object-cover bg-[#000000] block"
                   />
                 </div>
@@ -219,6 +222,8 @@ export const EcosystemBoxes: React.FC<EcosystemBoxesProps> = ({ lang }) => {
                   alt={app.title}
                   width={38}
                   height={38}
+                  loading="eager"
+                  decoding="sync"
                   className="w-9 h-9 sm:w-10 sm:h-10 rounded-xl object-cover bg-[#000000] border border-zinc-800 flex-shrink-0"
                 />
                 <div className="min-w-0">
@@ -248,6 +253,8 @@ export const EcosystemBoxes: React.FC<EcosystemBoxesProps> = ({ lang }) => {
                   alt={app.title}
                   width={38}
                   height={38}
+                  loading="eager"
+                  decoding="sync"
                   className="w-9 h-9 sm:w-10 sm:h-10 rounded-xl object-cover bg-[#000000] border border-zinc-800 flex-shrink-0"
                 />
                 <div className="min-w-0">

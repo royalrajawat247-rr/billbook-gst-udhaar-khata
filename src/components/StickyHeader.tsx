@@ -1,5 +1,6 @@
 import React from 'react';
 import { AppTheme, Language, SceneMode } from '../types';
+import { APP_ICONS } from '../assets/icons';
 
 interface StickyHeaderProps {
   theme: AppTheme;
@@ -60,10 +61,12 @@ export const StickyHeader: React.FC<StickyHeaderProps> = ({
           <div className="relative perspective-800 flex-shrink-0 overflow-visible">
             <div className="w-10 h-10 rounded-xl preserve-3d animate-badge-3d transition-transform duration-300 group-hover:scale-105 active:scale-95 bg-[#000000] border border-amber-300/45 shadow-lg shadow-purple-500/25 overflow-hidden">
               <img
-                src="/icons/brand_ledger.png"
+                src={APP_ICONS.brandLedger}
                 alt="BillBook 3D Ledger"
                 width={40}
                 height={40}
+                loading="eager"
+                decoding="sync"
                 className="w-full h-full object-cover"
               />
             </div>

@@ -1,5 +1,6 @@
 import React from 'react';
 import { Language } from '../types';
+import { APP_ICONS } from '../assets/icons';
 
 export type TabType = 'bills' | 'khata' | 'tools' | 'settings';
 
@@ -22,12 +23,12 @@ export const BottomNav: React.FC<BottomNavProps> = ({
     {
       id: 'bills',
       label: isHi ? 'बिल' : 'Bills',
-      iconSrc: '/icons/nav_bills.png',
+      iconSrc: APP_ICONS.navBills,
     },
     {
       id: 'khata',
       label: isHi ? 'खाता' : 'Khata',
-      iconSrc: '/icons/nav_khata.png',
+      iconSrc: APP_ICONS.navKhata,
     },
   ];
 
@@ -35,12 +36,12 @@ export const BottomNav: React.FC<BottomNavProps> = ({
     {
       id: 'tools',
       label: isHi ? 'टूल्स' : 'Tools',
-      iconSrc: '/icons/nav_tools.png',
+      iconSrc: APP_ICONS.navTools,
     },
     {
       id: 'settings',
       label: isHi ? 'सेटिंग्स' : 'Settings',
-      iconSrc: '/icons/nav_settings.png',
+      iconSrc: APP_ICONS.navSettings,
     },
   ];
 
@@ -136,6 +137,8 @@ export const BottomNav: React.FC<BottomNavProps> = ({
                     alt={tab.label}
                     width={26}
                     height={26}
+                    loading="eager"
+                    decoding="sync"
                     className="w-[26px] h-[26px] sm:w-7 sm:h-7 rounded-lg object-cover bg-[#000000]"
                   />
                 </div>
@@ -168,10 +171,12 @@ export const BottomNav: React.FC<BottomNavProps> = ({
                   title="Voice Quick Entry"
                 >
                   <img
-                    src="/icons/nav_voice.png"
+                    src={APP_ICONS.navVoice}
                     alt="Voice Quick Entry"
                     width={44}
                     height={44}
+                    loading="eager"
+                    decoding="sync"
                     className="w-full h-full object-cover rounded-full"
                   />
                   {/* Tiny live GPU-light equalizer wave overlay */}
@@ -212,6 +217,8 @@ export const BottomNav: React.FC<BottomNavProps> = ({
                     alt={tab.label}
                     width={26}
                     height={26}
+                    loading="eager"
+                    decoding="sync"
                     className="w-[26px] h-[26px] sm:w-7 sm:h-7 rounded-lg object-cover bg-[#000000]"
                   />
                 </div>

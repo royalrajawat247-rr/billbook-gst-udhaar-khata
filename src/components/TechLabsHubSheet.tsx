@@ -2,6 +2,7 @@ import React from 'react';
 import { X, Sparkles, CheckCircle2 } from 'lucide-react';
 import { Language } from '../types';
 import { EcosystemBoxes } from './EcosystemBoxes';
+import { APP_ICONS } from '../assets/icons';
 
 interface TechLabsHubSheetProps {
   isOpen: boolean;
@@ -26,10 +27,12 @@ export const TechLabsHubSheet: React.FC<TechLabsHubSheetProps> = ({ isOpen, onCl
           <div className="flex items-center gap-2.5 min-w-0">
             <div className="w-10 h-10 rounded-xl bg-[#000000] border border-amber-300/45 shadow-lg overflow-hidden flex-shrink-0">
               <img
-                src="/icons/brand_ledger.png"
+                src={APP_ICONS.brandLedger}
                 alt="BillBook 3D Ledger"
                 width={40}
                 height={40}
+                loading="eager"
+                decoding="sync"
                 className="w-full h-full object-cover"
               />
             </div>
